@@ -411,7 +411,9 @@ a:focus-visible {
 
 .hero-collage {
   position: relative;
-  height: 540px;
+  height: auto;
+  width: 100%;
+  bottom: 100px;
 }
 
 .hero-group {
