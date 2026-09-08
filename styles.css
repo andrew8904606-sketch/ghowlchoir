@@ -419,17 +419,21 @@ a:focus-visible {
 
 .hero-collage {
   position: relative;
-  height: auto;
   width: 100%;
+  height: auto;
+  aspect-ratio: 1024 / 740;
   bottom: 100px;
 }
 
 .hero-group {
   position: absolute;
-  top: 9%;
-  left: -6%;
-  width: 116%;
-  max-width: none;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  aspect-ratio: 1024 / 740;
+  object-fit: contain;
   filter: drop-shadow(0 22px 28px rgb(23 61 105 / 22%));
   transform: rotate(1.2deg);
 }
@@ -1497,7 +1501,7 @@ a:focus-visible {
   }
 
   .hero-collage {
-    height: 500px;
+    height: auto;
   }
 
   .welcome-layout {
@@ -1609,14 +1613,14 @@ a:focus-visible {
 
   .hero-collage {
     width: min(620px, 100%);
-    height: 480px;
+    height: auto;
     margin-inline: auto;
   }
 
   .hero-group {
-    top: 2%;
-    left: -2%;
-    width: 104%;
+    top: 0;
+    left: 0;
+    width: 100%;
   }
 
   .scroll-cue {
@@ -1747,13 +1751,14 @@ a:focus-visible {
   }
 
   .hero-collage {
-    height: 330px;
+    height: auto;
+    bottom: 40px;
   }
 
   .hero-group {
     top: 0;
-    left: -4%;
-    width: 108%;
+    left: 0;
+    width: 100%;
   }
 
   .doodle-note--one {
