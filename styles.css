@@ -817,6 +817,12 @@ a:focus-visible {
 
 .poster-card img {
   width: 100%;
+  height: auto;
+  border: clamp(4px, 0.7vw, 7px) solid rgb(207 230 93 / 58%);
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 48%),
+    0 8px 20px rgb(21 87 176 / 10%);
 }
 
 .poster-card figcaption {
