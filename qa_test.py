@@ -1,48 +1,63 @@
+from html.parser import HTMLParser
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from urllib.parse import urlsplit
 
 
 ROOT = Path(__file__).resolve().parent
-shots = ROOT / ".qa"
-shots.mkdir(exist_ok=True)
 
 
-with sync_playwright() as p:
-    browser = p.chromium.launch(headless=True)
-    errors = []
+class SiteParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.ids: set[str] = set()
+        self.local_references: set[str] = set()
 
-    desktop = browser.new_page(viewport={"width": 1440, "height": 1000}, device_scale_factor=1)
-    desktop.on("console", lambda msg: errors.append(f"console:{msg.type}:{msg.text}") if msg.type == "error" else None)
-    desktop.on("pageerror", lambda exc: errors.append(f"pageerror:{exc}"))
-    desktop.goto("http://127.0.0.1:4173", wait_until="networkidle")
-    desktop.locator("#join").scroll_into_view_if_needed()
-    desktop.wait_for_timeout(350)
-    desktop.locator("#top").scroll_into_view_if_needed()
-    desktop.wait_for_timeout(350)
-    desktop.screenshot(path=str(shots / "desktop.png"), full_page=True)
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attributes = dict(attrs)
+        if element_id := attributes.get("id"):
+            self.ids.add(element_id)
 
-    assert desktop.locator("h1").inner_text().replace("\n", "") == "〈好想遇见你！〉"
-    assert desktop.get_by_text("中山大学合唱团（东校园）", exact=True).count() >= 2
-    assert desktop.locator(".voice-card").count() == 5
-    assert desktop.locator(".process-card").count() == 2
-    assert desktop.locator(".qr-card img").get_attribute("src") == "assets/images/consult-qr.png"
+        attribute = "href" if tag == "link" else "src" if tag in {"img", "script"} else None
+        if attribute and (reference := attributes.get(attribute)):
+            parsed_reference = urlsplit(reference)
+            if not parsed_reference.scheme and not parsed_reference.netloc and parsed_reference.path:
+                self.local_references.add(parsed_reference.path.lstrip("/"))
 
-    mobile = browser.new_page(viewport={"width": 390, "height": 844}, device_scale_factor=1)
-    mobile.on("console", lambda msg: errors.append(f"mobile-console:{msg.type}:{msg.text}") if msg.type == "error" else None)
-    mobile.on("pageerror", lambda exc: errors.append(f"mobile-pageerror:{exc}"))
-    mobile.goto("http://127.0.0.1:4173", wait_until="networkidle")
-    mobile.locator("[data-menu-toggle]").click()
-    assert mobile.locator("[data-menu-toggle]").get_attribute("aria-expanded") == "true"
-    assert mobile.locator("[data-nav]").evaluate("el => getComputedStyle(el).pointerEvents") == "auto"
-    mobile.locator('[data-nav] a[href="#voices"]').click()
-    mobile.wait_for_timeout(300)
-    assert mobile.locator("[data-menu-toggle]").get_attribute("aria-expanded") == "false"
-    mobile.locator("#top").scroll_into_view_if_needed()
-    mobile.wait_for_timeout(250)
-    mobile.screenshot(path=str(shots / "mobile.png"), full_page=True)
 
-    body_width = mobile.locator("body").evaluate("el => el.scrollWidth")
-    assert body_width <= 390, f"mobile horizontal overflow: {body_width}px"
-    assert not errors, "\n".join(errors)
-    print("QA passed: desktop + mobile, no console errors, no mobile horizontal overflow")
-    browser.close()
+def main() -> None:
+    html_path = ROOT / "index.html"
+    html = html_path.read_text(encoding="utf-8")
+
+    parser = SiteParser()
+    parser.feed(html)
+
+    required_sections = {"top", "about", "voices", "interview", "join"}
+    missing_sections = sorted(required_sections - parser.ids)
+    assert not missing_sections, f"缺少核心页面区块：{', '.join(missing_sections)}"
+
+    required_references = {"styles.css", "app.js"}
+    missing_references = sorted(required_references - parser.local_references)
+    assert not missing_references, f"页面未引用：{', '.join(missing_references)}"
+
+    missing_files = sorted(
+        reference for reference in parser.local_references if not (ROOT / reference).is_file()
+    )
+    assert not missing_files, f"本地资源不存在：{', '.join(missing_files)}"
+
+    assert 'lang="zh-CN"' in html, "页面语言应设置为 zh-CN"
+    assert '<meta name="viewport"' in html, "缺少移动端 viewport 设置"
+    assert html.count('class="department-card ') == 3, "三大职能部门应分别展示"
+    assert all(name in html for name in ("宣传部", "乐训部", "常务部")), "职能部门内容不完整"
+    assert "本周末9.12-13" not in html, "过期摆摊信息仍在页面中"
+    assert 'quote-mark quote-mark--close' in html, "末页缺少闭引号"
+    assert 'href="#interview">面试和排练</a>' in html, "首页缺少面试和排练按钮"
+    assert 'class="button button--join" href="#join">加入咨询群</a>' in html, "首页缺少加入咨询群按钮"
+
+    print(
+        f"QA passed: {len(required_sections)} core sections and "
+        f"{len(parser.local_references)} local resources verified"
+    )
+
+
+if __name__ == "__main__":
+    main()

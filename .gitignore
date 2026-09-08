@@ -1,0 +1,6 @@
+.qa/
+.tmp-*/
+deploy-ghowlchoir/
+*.zip
+__pycache__/
+

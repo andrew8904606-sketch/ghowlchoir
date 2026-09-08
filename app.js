@@ -19,6 +19,7 @@ menuToggle.addEventListener("click", () => {
 
 navLinks.forEach((link) => {
   link.addEventListener("click", () => {
+    navLinks.forEach((item) => item.classList.toggle("is-active", item === link));
     menuToggle.setAttribute("aria-expanded", "false");
     nav.classList.remove("is-open");
   });
@@ -44,18 +45,32 @@ const revealObserver = new IntersectionObserver(
 
 document.querySelectorAll(".reveal").forEach((item) => revealObserver.observe(item));
 
-const sectionObserver = new IntersectionObserver(
-  (entries) => {
-    const current = entries
-      .filter((entry) => entry.isIntersecting)
-      .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
+let navFrame = null;
 
-    if (!current) return;
-    navLinks.forEach((link) => {
-      link.classList.toggle("is-active", link.getAttribute("href") === `#${current.target.id}`);
-    });
-  },
-  { rootMargin: "-25% 0px -60%", threshold: [0.05, 0.2, 0.5] },
-);
+const syncActiveSection = () => {
+  const activationOffset = Math.max(header.offsetHeight + 72, window.innerHeight * 0.22);
+  const marker = window.scrollY + activationOffset;
+  const current = sections.reduce(
+    (active, section) => (section.offsetTop <= marker ? section : active),
+    sections[0],
+  );
 
-sections.forEach((section) => sectionObserver.observe(section));
+  navLinks.forEach((link) => {
+    link.classList.toggle("is-active", link.getAttribute("href") === `#${current.id}`);
+  });
+  navFrame = null;
+};
+
+const requestNavSync = () => {
+  if (navFrame !== null) return;
+  navFrame = window.requestAnimationFrame(syncActiveSection);
+};
+
+syncActiveSection();
+window.addEventListener("scroll", requestNavSync, { passive: true });
+window.addEventListener("resize", requestNavSync);
+window.addEventListener("hashchange", requestNavSync);
+window.addEventListener("load", requestNavSync);
+
+const layoutObserver = new ResizeObserver(requestNavSync);
+layoutObserver.observe(document.body);

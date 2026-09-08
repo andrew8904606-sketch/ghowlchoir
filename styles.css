@@ -29,6 +29,7 @@
 html {
   scroll-behavior: smooth;
   scroll-padding-top: 84px;
+  overflow-x: hidden;
 }
 
 body {
@@ -371,6 +372,7 @@ a:focus-visible {
 
 .hero-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 14px;
   margin-top: 32px;
 }
@@ -407,6 +409,12 @@ a:focus-visible {
   border: 2px solid var(--blue-deep);
   background: var(--paper);
   box-shadow: 0 6px 0 rgb(18 69 137 / 22%);
+}
+
+.button--join {
+  color: var(--ink);
+  background: var(--lime);
+  box-shadow: 0 6px 0 rgb(72 91 18 / 28%);
 }
 
 .hero-collage {
@@ -568,9 +576,13 @@ a:focus-visible {
   transform: rotate(-35deg);
 }
 
-.section-index--light span,
-.section-index--light i {
+.section-index--light span {
   color: var(--lime);
+  background: transparent;
+  font-weight: 900;
+}
+
+.section-index--light i {
   background: var(--lime);
 }
 
@@ -771,6 +783,14 @@ a:focus-visible {
 
 .voices {
   padding: 150px 0 170px;
+}
+
+.structure-lede {
+  width: min(720px, 100%);
+  margin: 22px 0 0;
+  color: rgb(255 255 255 / 88%);
+  font-size: clamp(17px, 1.8vw, 22px);
+  font-weight: 750;
 }
 
 .poster-and-benefits {
@@ -1011,10 +1031,140 @@ a:focus-visible {
   font-weight: 800;
 }
 
+.department-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+  margin-top: 38px;
+}
+
+.department-card {
+  --department-accent: var(--yellow);
+  position: relative;
+  padding: 34px 34px 38px;
+  overflow: hidden;
+  color: var(--ink);
+  border: 3px solid rgb(21 87 176 / 22%);
+  border-radius: 26px 18px 30px 20px;
+  background: var(--paper);
+  box-shadow: 0 16px 36px rgb(17 57 105 / 22%);
+}
+
+.department-card::after {
+  content: "";
+  position: absolute;
+  right: -42px;
+  bottom: -48px;
+  width: 130px;
+  height: 130px;
+  border: 24px solid var(--department-accent);
+  border-radius: 50%;
+  opacity: 0.22;
+}
+
+.department-card--media {
+  grid-row: span 2;
+  --department-accent: var(--orange);
+}
+
+.department-card--training {
+  --department-accent: var(--lime);
+  transform: rotate(0.5deg);
+}
+
+.department-card--operations {
+  --department-accent: var(--pink);
+  transform: rotate(-0.5deg);
+}
+
+.department-card__heading {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.department-card__heading > span {
+  color: var(--department-accent);
+  font-family: Georgia, serif;
+  font-size: 62px;
+  font-weight: 900;
+  line-height: 0.8;
+  -webkit-text-stroke: 1px rgb(26 25 25 / 28%);
+}
+
+.department-card__heading small,
+.department-card__heading h3 {
+  display: block;
+  margin: 0;
+}
+
+.department-card__heading small {
+  color: var(--blue-deep);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+}
+
+.department-card__heading h3 {
+  font-size: 30px;
+  line-height: 1.1;
+}
+
+.department-card ol {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 1.5em;
+}
+
+.department-card li {
+  padding-left: 4px;
+  font-weight: 650;
+  line-height: 1.65;
+}
+
+.department-card li::marker {
+  color: var(--blue-deep);
+  font-weight: 900;
+}
+
+.role-divider {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 14px;
+  margin: 104px 0 0;
+}
+
+.role-divider span {
+  padding: 6px 10px;
+  color: var(--ink);
+  border-radius: 7px;
+  background: var(--lime);
+  font-size: 11px;
+  font-weight: 1000;
+  letter-spacing: 0.12em;
+  transform: rotate(-1deg);
+}
+
+.role-divider h3 {
+  margin: 0;
+  color: var(--white);
+  font-size: clamp(26px, 3vw, 38px);
+}
+
+.role-divider i {
+  height: 3px;
+  background: linear-gradient(90deg, rgb(255 255 255 / 72%), transparent);
+}
+
 .conductor-card {
   position: relative;
   width: min(900px, 100%);
-  margin: 100px auto 0;
+  margin: 38px auto 0;
   padding: 50px 58px 66px;
   color: var(--ink);
   background: var(--paper);
@@ -1116,6 +1266,7 @@ a:focus-visible {
 }
 
 .process-card--blue {
+  color: var(--white);
   background: var(--blue);
 }
 
@@ -1125,6 +1276,7 @@ a:focus-visible {
   padding: 4px 12px;
   border-radius: 8px;
   background: var(--lime);
+  color: var(--ink);
   font-size: 26px;
   transform: rotate(-1deg);
 }
@@ -1157,24 +1309,25 @@ a:focus-visible {
   font-weight: 900;
 }
 
+.process-card--blue li::marker {
+  color: var(--white);
+}
+
 .schedule-grid {
-  display: grid;
-  grid-template-columns: 1.1fr 0.9fr;
-  gap: 30px;
+  width: min(820px, 100%);
   margin-top: 62px;
 }
 
-.schedule-card,
-.stall-card {
+.schedule-card {
   position: relative;
   padding: 40px;
+  color: var(--white);
   border-radius: 24px;
   background: var(--blue);
   box-shadow: var(--shadow);
 }
 
-.schedule-card p,
-.stall-card p {
+.schedule-card p {
   margin: 0 0 8px;
 }
 
@@ -1185,18 +1338,6 @@ a:focus-visible {
   color: var(--pink);
   font-size: 72px;
   transform: rotate(10deg);
-}
-
-.stall-card {
-  text-align: center;
-}
-
-.stall-card mark {
-  padding: 2px 8px;
-  border-radius: 7px;
-  background: var(--lime);
-  color: var(--ink);
-  font-weight: 900;
 }
 
 .join {
@@ -1216,6 +1357,10 @@ a:focus-visible {
 
 .join-copy {
   position: relative;
+  justify-self: start;
+  width: max-content;
+  max-width: calc(100% - 80px);
+  margin-left: 64px;
 }
 
 .quote-mark {
@@ -1226,6 +1371,13 @@ a:focus-visible {
   font-family: Georgia, serif;
   font-size: 180px;
   line-height: 1;
+}
+
+.quote-mark--close {
+  top: auto;
+  right: -48px;
+  bottom: -30px;
+  left: auto;
 }
 
 .join-copy h2 {
@@ -1527,9 +1679,24 @@ a:focus-visible {
     grid-column: 1;
   }
 
+  .department-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .department-card--media {
+    grid-row: auto;
+  }
+
   .join-layout {
     text-align: center;
     gap: 54px;
+  }
+
+  .join-copy {
+    justify-self: center;
+    max-width: calc(100% - 56px);
+    margin-left: 0;
+    transform: translateX(14px);
   }
 
   .join-illustration {
@@ -1635,7 +1802,7 @@ a:focus-visible {
   .notebook-card,
   .process-card,
   .schedule-card,
-  .stall-card,
+  .department-card,
   .conductor-card {
     padding: 26px 22px;
   }
@@ -1753,6 +1920,42 @@ a:focus-visible {
     font-size: 17px;
   }
 
+  .department-grid {
+    gap: 18px;
+    margin-top: 26px;
+  }
+
+  .department-card--training,
+  .department-card--operations {
+    transform: none;
+  }
+
+  .department-card__heading > span {
+    font-size: 48px;
+  }
+
+  .department-card__heading h3 {
+    font-size: 25px;
+  }
+
+  .department-card li {
+    font-size: 14px;
+  }
+
+  .role-divider {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-top: 72px;
+  }
+
+  .role-divider span {
+    width: max-content;
+  }
+
+  .role-divider i {
+    width: 100%;
+  }
+
   .conductor-card {
     margin-top: 70px;
   }
@@ -1795,9 +1998,16 @@ a:focus-visible {
   }
 
   .quote-mark {
-    left: -12px;
-    top: -66px;
+    left: -42px;
+    top: -54px;
     font-size: 130px;
+  }
+
+  .quote-mark--close {
+    top: auto;
+    right: -56px;
+    bottom: -24px;
+    left: auto;
   }
 
   .join-copy h2 {
