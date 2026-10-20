@@ -3,4 +3,19 @@
 deploy-ghowlchoir/
 *.zip
 __pycache__/
+node_modules/
+dist/
+.astro/
+.next/
+.local/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+playwright-report/
+test-results/
+apps/workspace/public/pdf.worker.min.mjs
+apps/workspace/public/pdf-fonts/
+apps/workspace/public/pdf-cmaps/
 
+.next-test/

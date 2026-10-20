@@ -1,0 +1,22 @@
+:root {
+  --blue: #5ba1f3;
+  --blue-deep: #1557b0;
+  --blue-bright: #3984eb;
+  --sky: #aaceed;
+  --paper: #f3f0e9;
+  --white: #fff;
+  --ink: #1a1919;
+  --ink-soft: #545b66;
+  --lime: #cfe65d;
+  --orange: #f47a3c;
+  --yellow: #ffd84d;
+  --red: #ef4b42;
+  --pink: #eaa0c3;
+  --mint: #9adbc1;
+  --purple: #9254d8;
+  --shadow: 0 12px 32px rgb(24 55 90 / 12%);
+  --font-sans:
+    "Noto Sans SC", "Source Han Sans SC", "PingFang SC", "Microsoft YaHei",
+    sans-serif;
+  --container: 1200px;
+}

@@ -1,32 +1,46 @@
-# 中大东团招新网站
+# 中大东团官网
 
-这是一个无需构建工具的静态网站，正式站点文件直接位于工程根目录。
+从招新单页扩展的本地重构版本：公开官网使用Astro，团干工作区使用Next.js。保留现有品牌蓝、暖白撕纸、荧光绿与橙色，以及手绘、照片拼贴风格。
 
-## 本地运行
+## 本地审查
 
-在工程目录执行：
-
-```powershell
-python -m http.server 4173
+```text
+npm install
+npm run dev
 ```
 
-然后访问 `http://127.0.0.1:4173/`。
+官网：[http://127.0.0.1:4173/](http://127.0.0.1:4173/)
 
-## 修改后检查
+工作区：[http://127.0.0.1:4174/login](http://127.0.0.1:4174/login)
 
-```powershell
-python qa_test.py
+工作区的“以示例团干身份体验”仅用于本地审查，不访问真实坚果云。Makers生产存储、团干账号与坚果云凭证尚未配置。本地示例PDF不含真实资料。
+
+## 检查与构建
+
+```text
+npm run check
+npm test
+npm run build
+npm run test:browser
 ```
 
-检查会验证核心页面结构、样式与脚本引用，以及页面中所有本地图片是否存在。它只使用 Python 标准库，无需安装额外依赖。
+浏览器测试需要开发服务正在运行；默认使用已安装的Windows Chrome，可通过CHROME_PATH指定其他路径。构建产物分别在apps/public-site/dist与apps/workspace/.next，不能直接将整个仓库作为静态目录托管。
 
-## 目录说明
+## 文件位置
 
-- `index.html`：页面内容与结构
-- `styles.css`：页面样式和响应式布局
-- `app.js`：导航、滚动和动效交互
-- `assets/images/`：网页实际使用的图片
-- `.well-known/` 与根目录验证文件：域名所有权验证
-- `DESIGN_SYSTEM.md`：后续设计维护规范
-- `qa_test.py`：提交或部署前的快速检查
+- `apps/public-site/`：公开多页面官网、改写文案、演出与视频数据。
+- `apps/workspace/`：受控工作区、PDF预览、团干权限、Makers加密索引与坚果云适配。
+- `packages/design-tokens/`：共享品牌颜色。
+- `tests/`：权限与浏览器测试。
+- [本地审查指南](docs/LOCAL_REVIEW.md)：审查顺序、已实现与待接入事项。
+- [坚果云接入指南](docs/JIANGUOYUN_SETUP.md)：本地配置、上传下载、独立文件索引和真实联调。
+- [接入与运行说明](docs/OPERATIONS.md)：真实账号、数据库、坚果云与上线门槛。
+- [重构规范书](WEBSITE_RECONSTRUCTION_SPEC.md)、[视觉设计规范](DESIGN_SYSTEM.md)。
 
+根目录原index.html/styles.css/app.js保留作旧版对照，已不是新站运行入口。请勿继续用python静态服务器暴露整个仓库。
+
+用户内部Word原件未复制到仓库；公开文案只采用选定事实并改写。所有坚果云操作必须有有效团干身份。网站视频仅使用B站官方站外播放器。
+
+2026-10-20：用户已授权最终审查并提交至GitHub。云端工作区与坚果云真实联调仍需完成；推送代码不等于正式内部资料已可上线。
+
+最新后端托管与存储方案见 [Makers部署说明](docs/MAKERS_DEPLOYMENT.md)。已替换PostgreSQL运行依赖，传输上限调整为4MiB，真实云端联调仍待配置。

@@ -1,0 +1,27 @@
+{
+  "name": "@choir/workspace",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 4174",
+    "build": "next build",
+    "check": "tsc --noEmit",
+    "db:migrate": "node scripts/migrate.mjs"
+  },
+  "dependencies": {
+    "@edgeone/pages-blob": "^0.0.18",
+    "better-auth": "1.7.6",
+    "next": "^16.4.2",
+    "otpauth": "^9.5.2",
+    "pdfjs-dist": "5.4.624",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "@types/react": "19.2.7",
+    "@types/react-dom": "19.2.3",
+    "typescript": "5.9.3"
+  }
+}

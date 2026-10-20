@@ -1,0 +1,49 @@
+---
+import Site from '../../layouts/Site.astro';
+import {performances,dateLabel,site} from '../../data/content';
+import {playerUrl,watchUrl} from '../../data/video';
+export function getStaticPaths(){return performances.map(item=>({params:{slug:item.slug},props:{item}}));}
+const {item}=Astro.props;
+const first=item.tracks?.[0];
+const groups=[{label:'演出曲目与片段',tracks:item.tracks??[]},{label:'系列相关影像 · 东团和他的朋友们II',tracks:item.relatedTracks??[]}];
+---
+<Site title={`${item.title} · ${item.kind}`} description={item.summary}>
+  <section class="detail-head blue tear-bottom"><div class="container"><a class="breadcrumb" href="/performances/">← 全部演出</a><p class="eyebrow">{dateLabel(item.date)} / {item.kind}</p><h1>{item.title}</h1><p>{item.summary}</p></div></section>
+  <section class="section"><div class="container">
+    {first ? <div class="concert-player">
+      <div class="player-main">
+        <div class="video-shell" id="video-shell"><iframe src={playerUrl(first)} title={`${first.title} · B站演出视频`} allow="fullscreen; encrypted-media" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+        <div class="player-meta"><div aria-live="polite"><span class="eyebrow">当前曲目 / 片段</span><h2 id="playing-title">{first.title}</h2></div><a class="text-link" id="bili-link" href={watchUrl(first)} target="_blank" rel="noopener noreferrer">在B站观看 ↗</a></div>
+        <p class="quiet-note">已选中首段影像，点击播放器开始观看，也可以选择其他曲目。若播放受网络或平台限制，可在B站观看。</p>
+        {item.mediaNote && <p class="quiet-note">{item.mediaNote}</p>}
+      </div>
+      <div class="track-list">{groups.filter(g=>g.tracks.length).map(group=><>
+        <h2>{group.label}<small>{group.tracks.length} 段影像</small></h2>
+        {group.tracks.map((t,i)=><button class="track" data-play={t.bvid} data-page={t.page??1} data-cid={t.cid} data-name={t.title} aria-pressed={t===first} aria-controls="video-shell"><span class="track-number">{String(i+1).padStart(2,'0')}</span><span><b>{t.title}</b><small>{t.section.replaceAll('「','').replaceAll('」','')}</small></span><span class="track-duration">{Math.floor(t.duration/60)}:{String(t.duration%60).padStart(2,'0')} ▷</span></button>)}
+      </>)}</div>
+    </div> : <div class="archive-reading"><span class="eyebrow">演出档案</span><h2>属于这个季节的记忆。</h2><p>{item.summary}</p>{item.image&&<figure><img src={`/assets/images/${item.image}`} width="960" height="640" alt={item.caption}/><figcaption>{item.caption}</figcaption></figure>}<div class="archive-note"><h3>影像持续整理中</h3><p>这场演出的影像与节目资料将在整理后补充。你也可以前往B站，继续听东团的歌。</p><a class="text-link" href={site.bili} target="_blank" rel="noopener noreferrer">前往影像账号 ↗</a></div></div>}
+  </div></section>
+  <script>
+    import {playerUrl,watchUrl} from '../../data/video';
+    document.querySelectorAll<HTMLButtonElement>('[data-play]').forEach(button=>button.addEventListener('click',()=>{
+      const bvid=button.dataset.play!;
+      const page=Number(button.dataset.page);
+      const cid=button.dataset.cid?Number(button.dataset.cid):undefined;
+      if(!/^BV[0-9A-Za-z]{10}$/.test(bvid)||!Number.isInteger(page)||page<1||(cid!==undefined&&(!Number.isSafeInteger(cid)||cid<1)))return;
+      const shell=document.querySelector('#video-shell')!;
+      if(button.getAttribute('aria-pressed')!=='true'){
+        const frame=document.createElement('iframe');
+        frame.src=playerUrl({bvid,page,cid});
+        frame.title=`${button.dataset.name} · B站演出视频`;
+        frame.allow='fullscreen; encrypted-media';
+        frame.allowFullscreen=true;
+        frame.referrerPolicy='strict-origin-when-cross-origin';
+        shell.replaceChildren(frame);
+        document.querySelector('#playing-title')!.textContent=button.dataset.name!;
+        document.querySelector<HTMLAnchorElement>('#bili-link')!.href=watchUrl({bvid,page});
+        document.querySelectorAll('[data-play]').forEach(el=>el.setAttribute('aria-pressed',String(el===button)));
+      }
+      document.querySelector('.player-main')?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'start'});
+    }));
+  </script>
+</Site>

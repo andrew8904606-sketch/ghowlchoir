@@ -1,0 +1,104 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readFile, readdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { createStore } from "../apps/workspace/lib/store.mjs";
+import { createRepository } from "../apps/workspace/lib/repository.mjs";
+import { createIdentity } from "../apps/workspace/lib/identity.mjs";
+import { URI } from "otpauth";
+async function fixture() {
+  const dir = await mkdtemp(path.join(tmpdir(), "choir-makers-test-"));
+  const env = {
+    NODE_ENV: "test",
+    CHOIR_STORAGE: "local",
+    CHOIR_LOCAL_DATA: dir,
+    BETTER_AUTH_SECRET: "test-only-secret-do-not-use-for-production-0123456789",
+  };
+  return { dir, env, s: createStore(env) };
+}
+test("encrypted local adapter persists across instances and rejects wrong keys/production fallback", async () => {
+  const { dir, env, s } = await fixture();
+  await s.put("test/a", { secret: "private-payload" });
+  const raw = await readFile(path.join(dir, "test/a.json"), "utf8");
+  assert(!raw.includes("private-payload"));
+  assert.deepEqual(await createStore(env).get("test/a"), {
+    secret: "private-payload",
+  });
+  assert.deepEqual(await s.list("test"), ["test/a"]);
+  await assert.rejects(
+    createStore({ ...env, BETTER_AUTH_SECRET: "wrong-key".repeat(8) }).get(
+      "test/a",
+    ),
+  );
+  assert.throws(() => createStore({ ...env, NODE_ENV: "production" }));
+  await assert.rejects(s.get("../secrets"));
+});
+test("withdrawal wins over concurrent/stale publication and survives restart", async () => {
+  const { s, env } = await fixture(),
+    r = createRepository(s);
+  const row = {
+    id: "test-resource",
+    department: "all",
+    previewMode: "pdf",
+    updated: new Date().toISOString(),
+  };
+  await r.reserve(row);
+  assert.equal((await r.get(row.id)).status, "draft");
+  await Promise.all([r.publish(row.id, "admin"), r.withdraw(row.id, "admin")]);
+  await r.publish(row.id, "stale-upload");
+  await r.fail(row.id);
+  assert.equal(
+    (await createRepository(createStore(env)).get(row.id)).status,
+    "withdrawn",
+  );
+  assert.equal((await r.list()).length, 1);
+});
+test("login requires password+TOTP; logout and officer revocation survive other instances", async () => {
+  const { s, env } = await fixture();
+  const auth = createIdentity(s);
+  const enrollment = await auth.provision({
+    email: "officer@example.test",
+    password: "Test-password-928!!",
+    name: "Test Officer",
+    department: "operations",
+    validUntil: "2099-01-01",
+    admin: true,
+  });
+  const otp = URI.parse(enrollment.totpURI);
+  const code = otp.generate();
+  await assert.rejects(auth.login("officer@example.test", "wrong", code));
+  await assert.rejects(
+    auth.login("officer@example.test", "Test-password-928!!", "bad"),
+  );
+  const token = await auth.login(
+    "officer@example.test",
+    "Test-password-928!!",
+    code,
+  );
+  const second = createIdentity(createStore(env));
+  assert.equal((await second.session(token)).id, enrollment.id);
+  assert(!("totpSecret" in (await second.session(token))));
+  await auth.logout(token);
+  await assert.rejects(second.session(token));
+  const next = await auth.login(
+    "officer@example.test",
+    "Test-password-928!!",
+    otp.generate(),
+  );
+  await second.revoke("officer@example.test");
+  await assert.rejects(auth.session(next));
+  await assert.rejects(
+    auth.login("officer@example.test", "Test-password-928!!", otp.generate()),
+  );
+});
+test("expired sessions and officer terms fail closed", async () => {
+  const { s } = await fixture();
+  const { createHash } = await import("node:crypto");
+  const token = "a".repeat(64);
+  await s.put("sessions/" + createHash("sha256").update(token).digest("hex"), {
+    officerId: "test",
+    expires: Date.now() - 1,
+  });
+  await assert.rejects(createIdentity(s).session(token));
+});

@@ -1,0 +1,6 @@
+{
+  "name": "@choir/public", "version": "2.0.0", "private": true, "type": "module",
+  "scripts": {"dev": "astro dev --host 127.0.0.1 --port 4173", "build": "astro build", "check": "astro check"},
+  "dependencies": {"astro": "7.3.5"},
+  "devDependencies": {"@astrojs/check": "0.9.9", "typescript": "5.9.3"}
+}

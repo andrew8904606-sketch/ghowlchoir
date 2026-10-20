@@ -1,0 +1,5 @@
+---
+interface Props { n:string; title:string; subtitle?:string; }
+const {n,title,subtitle} = Astro.props;
+---
+<div class="section-heading"><div><span class="index">#{n}.</span><h2>{title}</h2></div>{subtitle&&<p>{subtitle}</p>}<slot/></div>

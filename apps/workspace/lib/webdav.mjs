@@ -1,0 +1,120 @@
+import { AccessError, officerAllowed, safeStorageKey } from "./policy.mjs";
+export const UPLOAD_LIMIT = 4 * 1024 * 1024;
+export const DOWNLOAD_LIMIT = 4 * 1024 * 1024;
+export async function boundedBytes(body, limit) {
+  if (!body) throw new AccessError("EMPTY_FILE", 400);
+  const reader = body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) {
+        await reader.cancel();
+        throw new AccessError("FILE_TOO_LARGE", 413);
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks);
+}
+export function createDav(env, fetcher = fetch) {
+  function config(actor) {
+    if (actor?.mode !== "live" || !officerAllowed(actor))
+      throw new AccessError("OFFICER_REQUIRED", 403);
+    const root = env.JIANGUOYUN_ROOT;
+    if (
+      !env.JIANGUOYUN_USER ||
+      !env.JIANGUOYUN_APP_PASSWORD ||
+      !root ||
+      root.length > 200 ||
+      root.split("/").some((p) => !p || p === "." || p === "..") ||
+      /[\\%:\x00-\x1f?#]/.test(root)
+    )
+      throw new AccessError("STORAGE_NOT_CONFIGURED", 503);
+    return {
+      root: root.split("/").map(encodeURIComponent).join("/"),
+      authorization:
+        "Basic " +
+        Buffer.from(
+          env.JIANGUOYUN_USER + ":" + env.JIANGUOYUN_APP_PASSWORD,
+        ).toString("base64"),
+    };
+  }
+  async function request(actor, key, method, body, headers = {}) {
+    const c = config(actor);
+    const suffix = key ? "/" + safeStorageKey(key) : "";
+    let r;
+    try {
+      r = await fetcher("https://dav.jianguoyun.com/dav/" + c.root + suffix, {
+        method,
+        headers: { Authorization: c.authorization, ...headers },
+        body,
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.timeout(60000),
+      });
+    } catch {
+      throw new AccessError("STORAGE_UNAVAILABLE", 503);
+    }
+    return r;
+  }
+  async function ensure(r, allowed = []) {
+    if (r.ok || allowed.includes(r.status)) return;
+    await r.body?.cancel();
+    throw new AccessError(
+      r.status === 404
+        ? "SOURCE_NOT_FOUND"
+        : r.status === 429
+          ? "STORAGE_RATE_LIMIT"
+          : r.status === 401 || r.status === 403
+            ? "STORAGE_AUTH_FAILED"
+            : r.status === 412
+              ? "FILE_CONFLICT"
+              : "STORAGE_UNAVAILABLE",
+      r.status === 404 ? 404 : r.status === 412 ? 409 : 503,
+    );
+  }
+  return {
+    async check(actor) {
+      const r = await request(actor, "", "PROPFIND", undefined, { Depth: "0" });
+      await ensure(r);
+      await r.body?.cancel();
+      return true;
+    },
+    async read(actor, key) {
+      if (!key) throw new AccessError("FILE_NOT_READY", 409);
+      const r = await request(actor, key, "GET");
+      await ensure(r);
+      if (Number(r.headers.get("content-length")) > DOWNLOAD_LIMIT) {
+        await r.body?.cancel();
+        throw new AccessError("FILE_TOO_LARGE", 413);
+      }
+      return boundedBytes(r.body, DOWNLOAD_LIMIT);
+    },
+    async upload(actor, key, bytes) {
+      if (!actor.admin) throw new AccessError("ACCESS_DENIED", 403);
+      config(actor);
+      safeStorageKey(key);
+      if (!bytes.length || bytes.length > UPLOAD_LIMIT)
+        throw new AccessError("FILE_TOO_LARGE", 413);
+      // The dedicated root must already exist; only create directories below it.
+      const parts = key.split("/");
+      for (let i = 1; i < parts.length; i++) {
+        const r = await request(actor, parts.slice(0, i).join("/"), "MKCOL");
+        await ensure(r, [405]);
+        await r.body?.cancel();
+      }
+      const r = await request(actor, key, "PUT", new Uint8Array(bytes), {
+        "Content-Type": "application/octet-stream",
+        "If-None-Match": "*",
+      });
+      await ensure(r);
+      await r.body?.cancel();
+    },
+  };
+}

@@ -1,2 +1,7 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+*.pdf binary
+*.ttf binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.md whitespace=-blank-at-eol
+*-OFL.txt whitespace=-blank-at-eol
