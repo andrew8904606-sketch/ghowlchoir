@@ -1,6 +1,6 @@
 # 中大东团官网
 
-从招新单页扩展的本地重构版本：公开官网使用Astro，团干工作区使用Next.js。保留现有品牌蓝、暖白撕纸、荧光绿与橙色，以及手绘、照片拼贴风格。
+从招新单页扩展的完整官网：公开页面使用Astro编写，构建时合入Next.js团干工作区，最终只部署一个Makers项目。www域名展示官网，workspace域名展示团内工作区。保留现有品牌蓝、暖白撕纸、荧光绿与橙色，以及手绘、照片拼贴风格。
 
 ## 本地审查
 
@@ -24,7 +24,9 @@ npm run build
 npm run test:browser
 ```
 
-浏览器测试需要开发服务正在运行；默认使用已安装的Windows Chrome，可通过CHROME_PATH指定其他路径。构建产物分别在apps/public-site/dist与apps/workspace/.next，不能直接将整个仓库作为静态目录托管。
+浏览器测试需要开发服务正在运行；默认使用Windows Chrome，可通过CHROME_PATH指定其他路径。统一部署产物是apps/workspace/.next，apps/public-site/dist只是构建中间产物。Makers仅保留一个项目，根目录apps/workspace、框架Next.js。不能将整个仓库作为静态目录托管。
+
+执行 `node tests/unified-site.mjs` 可在构建后验证同一生产服务下的两个域名、跳转和权限。`npm run dev` 仍提供4173官网热更新和4174工作区两个本地开发端口，方便编辑；这不代表生产需要两个项目。最终生产路由由统一测试验证。
 
 ## 文件位置
 

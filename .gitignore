@@ -19,3 +19,9 @@ apps/workspace/public/pdf-fonts/
 apps/workspace/public/pdf-cmaps/
 
 .next-test/
+.generated/
+apps/workspace/public/_astro/
+apps/workspace/public/assets/images/
+apps/workspace/public/assets/fonts/
+apps/workspace/public/.well-known/
+apps/workspace/public/5g1xiyvo6t.txt

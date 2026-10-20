@@ -1,0 +1,36 @@
+import { NextResponse, type NextRequest } from "next/server";
+import generated from "./.generated/public-site.json";
+import { siteForHost, publicPagePath, workspaceCsp, publicCsp } from "./lib/site-routing.mjs";
+
+const pages: Record<string, string> = generated.pages;
+const assets = new Set(generated.assets);
+export function proxy(request: NextRequest) {
+  const site = siteForHost(request.headers.get("host"));
+  const pathname = request.nextUrl.pathname;
+  if (site === "redirect") {
+    const target = new URL("https://www.ghowlchoir.top");
+    target.pathname = pathname;
+    target.search = request.nextUrl.search;
+    return NextResponse.redirect(target, 308);
+  }
+  if (site === "workspace") {
+    const response = NextResponse.next();
+    response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+    response.headers.set("Cache-Control", "private, no-store");
+    response.headers.set("Content-Security-Policy", workspaceCsp);
+    return response;
+  }
+  if ((request.method === "GET" || request.method === "HEAD") && assets.has(pathname)) return NextResponse.next();
+  const headers = {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "private, no-store",
+    "Content-Security-Policy": publicCsp,
+    "X-Content-Type-Options": "nosniff",
+  };
+  if (!["GET", "HEAD"].includes(request.method))
+    return new NextResponse(null, { status: 405, headers: { ...headers, Allow: "GET, HEAD" } });
+  const page = pages[publicPagePath(pathname)];
+  return new NextResponse(request.method === "HEAD" ? null : page || pages["/404.html"], {
+    status: page ? 200 : 404, headers,
+  });
+}

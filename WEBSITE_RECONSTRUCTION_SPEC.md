@@ -1,4 +1,4 @@
-> 2026-09-28实施更新：实际托管为EdgeOne Makers。数据库、认证与文件大小相关实施细节以 [Makers部署说明](docs/MAKERS_DEPLOYMENT.md) 为准：使用加密Blob独立索引，替代PostgreSQL，传输上限4MiB。
+> 2026-10-20实施更新：实际托管为EdgeOne Makers，现整合为一个项目，通过www和workspace子域名分流。部署、数据库、认证与文件大小相关实施细节以 [Makers部署说明](docs/MAKERS_DEPLOYMENT.md) 为准：使用加密Blob独立索引，替代PostgreSQL，传输上限4MiB。
 
 # 中山大学合唱团（东校园）官网重构技术方案规范书
 

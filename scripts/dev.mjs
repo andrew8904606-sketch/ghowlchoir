@@ -1,9 +1,11 @@
 import { readFileSync, existsSync } from "node:fs";
 import { parseEnv } from "node:util";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const prepared = spawnSync(process.execPath, [path.join(root, "scripts/prepare-public.mjs")], { cwd: root, stdio: "inherit" });
+if (prepared.status !== 0) process.exit(prepared.status || 1);
 const commands = [
   [
     "apps/public-site",

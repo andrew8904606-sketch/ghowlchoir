@@ -8,10 +8,10 @@ if (!["check", "build"].includes(action))
 const commands =
   action === "build"
     ? [
-        ["apps/public-site", "node_modules/astro/bin/astro.mjs", ["build"]],
-        ["apps/workspace", "node_modules/next/dist/bin/next", ["build"]],
+        [".", "scripts/build-unified.mjs", []],
       ]
     : [
+        [".", "scripts/prepare-public.mjs", []],
         ["apps/public-site", "node_modules/astro/bin/astro.mjs", ["check"]],
         ["apps/workspace", "node_modules/typescript/bin/tsc", ["--noEmit"]],
       ];

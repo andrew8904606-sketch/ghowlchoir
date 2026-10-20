@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { identity, sessionToken } from "./identity.mjs";
+import { siteForHost } from "./site-routing.mjs";
 
 import { reviewEnabled, officerAllowed, AccessError } from "./policy.mjs";
 export type Actor = {
@@ -42,6 +43,8 @@ export function dropReviewSession(token: string) {
   sessions.delete(token);
 }
 export async function requireOfficer(headers: Headers): Promise<Actor> {
+  if (siteForHost(headers.get("host")) !== "workspace")
+    throw new AccessError("NOT_FOUND", 404);
   const token = /(?:^|;\s*)choir-review=([a-f0-9]{64})(?:;|$)/.exec(
     headers.get("cookie") || "",
   )?.[1];

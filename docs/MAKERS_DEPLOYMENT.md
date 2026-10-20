@@ -1,31 +1,30 @@
 # Makers 部署与存储适配
 
-本文件替代此前要求PostgreSQL或服务器SQLite的部署步骤。2026-10-20：本地适配已完成，用户已授权审查并推送代码；尚未使用真实Makers或坚果云凭证做读写验证。
+本文件替代此前的两个Makers项目方案及PostgreSQL/SQLite方案。2026-10-20：整合为单个Next.js部署，官网源文件仍用Astro生成静态页面；尚未使用真实Makers或坚果云凭证做读写验证。
 
 ## 本次上线配置
 
-官网正式地址为 https://www.ghowlchoir.top，工作区为 https://workspace.ghowlchoir.top。官网项目设置 PUBLIC_SITE_URL=https://www.ghowlchoir.top、PUBLIC_WORKSPACE_URL=https://workspace.ghowlchoir.top；工作区设置 PUBLIC_SITE_URL=https://www.ghowlchoir.top、BETTER_AUTH_URL=https://workspace.ghowlchoir.top。
+官网正式地址为 https://www.ghowlchoir.top，工作区为 https://workspace.ghowlchoir.top。三个域名（含ghowlchoir.top）都保留在现有ghowlchoir项目中，不需要另建项目或迁移DNS。
 
-当前控制台截图中三个域名仍绑定同一个官网项目。需先创建工作区项目，再将 workspace 域名迁入，并按新项目给出的值核对DNS和HTTPS。官网保留根域名及www。域名分离后才在官网 edgeone.json 合并 redirects 的非www到www规则（source为$host，destination为$wwwhost，statusCode为301）；当前不预置此规则，避免把尚未迁出的workspace域名一起重定向。
+应用proxy.ts根据Host精确分流：workspace.ghowlchoir.top进入团内工作区；www与平台预览域名显示官网；ghowlchoir.top以308跳到www，保留路径和查询参数。不要在edgeone.json添加对所有域名生效的$host到$wwwhost规则，否则会误伤workspace。转发的Host不是认证凭证，文件接口仍检查每次会话和团干权限。
 
-现有官网若仍以仓库根目录作为静态发布目录，推送代码不会自动完成应用迁移。必须将官网项目根目录改为 apps/public-site、输出目录改为 dist，并核对构建日志；不能公开发布整个仓库。旧根目录 index.html 仅保留作参考。
+现有Makers项目根目录改为apps/workspace，框架Next.js，构建命令npm run build，输出.next。不要再选apps/public-site或dist，也不能将整个仓库公开为静态目录。旧根目录index.html仅保留作参考。
 
 ## 部署结构
 
-同一GitHub仓库对应两个Makers项目：
+同一GitHub仓库现在只对应一个Makers项目：
 
 | 项目 | 根目录 | 框架 | 构建 | 输出 |
 | --- | --- | --- | --- | --- |
-| 公开官网 | apps/public-site | Astro | npm run build | dist |
-| 团内工作区 | apps/workspace | Next.js | npm run build | .next |
+| 官网和团内工作区 | apps/workspace | Next.js | npm run build | .next |
 
-两个项目都必须以仓库根目录的锁文件安装npm工作区依赖，安装阶段在仓库根目录执行 `npm ci`，并运行根目录postinstall以准备PDF.js静态资源。若控制台安装命令以子项目目录为起点，设为 `cd ../.. && npm ci`。选择子项目根目录的实际安装起点需要根据首次构建日志核对；不要只上传子目录而遗漏根锁文件、scripts和packages目录。
+必须以仓库根目录的锁文件安装全部npm工作区依赖。若控制台安装命令以apps/workspace为起点，设为 `cd ../.. && npm ci`；若平台自动在仓库根目录安装，则用 `npm ci`。首次根据日志核对起点。不要只上传子目录，也不要省略构建所需开发依赖。
 
-不要将整个仓库作为静态资源发布。工作区必须使用Next.js完整后端适配，不能导出为纯静态网页。工作区建议独立子域名；域名需用户确认后配置，当前不自动更改DNS或部署。
+统一构建依次准备PDF.js、构建Astro官网、将公开HTML存入服务端.generated清单并复制其静态资源、构建Next.js。官网HTML由Proxy直接返回，不套用工作区布局；只有公开构建输出会复制到public，网盘资料和环境文件不会复制。构建日志须出现“Unified site prepared: 19 public pages”和“Proxy (Middleware)”。
 
-官网设置 `PUBLIC_WORKSPACE_URL` 指向工作区的HTTPS地址；工作区 `PUBLIC_SITE_URL` 指向公开官网。项目中的edgeone.json已准备私有响应不缓存及函数最长120秒配置。首次部署后必须验证响应头生效、缓存未命中、Node运行时兼容官方Blob SDK和Next.js 16。
+首次部署后必须验证Makers适配后的Proxy仍然按Host分流、官网可播放B站、工作区响应no-store和noindex、所有私有接口鉴权有效。当前为避免跨域缓存混淆，两种HTML均no-store，官网每次访问也会经过应用入口；这比纯静态托管增加函数请求量。不要在平台设置覆盖成“缓存全部”。官网允许B站iframe，工作区禁止iframe，响应策略由Proxy按域名设置。
 
-## 生产环境变量（工作区项目）
+## 生产环境变量（唯一的ghowlchoir项目）
 
 | 变量 | 值 |
 | --- | --- |
@@ -34,6 +33,7 @@
 | BETTER_AUTH_SECRET | 至少32字符随机密钥；此名字为兼容旧配置保留，现在用于Blob记录加密 |
 | BETTER_AUTH_URL | 工作区完整HTTPS源地址，不带末尾斜线，用于同源校验 |
 | PUBLIC_SITE_URL | 公开官网HTTPS地址 |
+| PUBLIC_WORKSPACE_URL | https://workspace.ghowlchoir.top |
 | LOCAL_REVIEW | false |
 | JIANGUOYUN_USER | 坚果云邮箱 |
 | JIANGUOYUN_APP_PASSWORD | 独立第三方应用密码 |
