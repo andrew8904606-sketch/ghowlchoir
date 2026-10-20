@@ -5,7 +5,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 for (const [script, args, cwd] of [
   ["scripts/prepare.mjs", [], root],
   ["scripts/prepare-public.mjs", [], root],
-  ["node_modules/next/dist/bin/next", ["build"], path.join(root, "apps/workspace")],
+  ["node_modules/next/dist/bin/next", ["build", "--webpack"], path.join(root, "apps/workspace")],
+  ["scripts/verify-edge-build.mjs", [], root],
   ["scripts/expose-dependencies.mjs", [], root],
 ]) {
   const result = spawnSync(process.execPath, [path.join(root, script), ...args], {

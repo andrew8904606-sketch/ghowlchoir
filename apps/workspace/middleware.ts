@@ -4,7 +4,9 @@ import { siteForHost, publicPagePath, workspaceCsp, publicCsp } from "./lib/site
 
 const pages: Record<string, string> = generated.pages;
 const assets = new Set(generated.assets);
-export function proxy(request: NextRequest) {
+// EdgeOne executes framework middleware in its Edge runtime.
+// Keep middleware.ts until its adapter supports the Node-only proxy convention.
+export function middleware(request: NextRequest) {
   const site = siteForHost(request.headers.get("host"));
   const pathname = request.nextUrl.pathname;
   if (site === "redirect") {

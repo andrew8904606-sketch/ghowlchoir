@@ -6,7 +6,9 @@
 
 官网正式地址为 https://www.ghowlchoir.top，工作区为 https://workspace.ghowlchoir.top。三个域名（含ghowlchoir.top）都保留在现有ghowlchoir项目中，不需要另建项目或迁移DNS。
 
-应用proxy.ts根据Host精确分流：workspace.ghowlchoir.top进入团内工作区；www与平台预览域名显示官网；ghowlchoir.top以308跳到www，保留路径和查询参数。不要在edgeone.json添加对所有域名生效的$host到$wwwhost规则，否则会误伤workspace。转发的Host不是认证凭证，文件接口仍检查每次会话和团干权限。
+应用middleware.ts根据Host精确分流：workspace.ghowlchoir.top进入团内工作区；www与平台预览域名显示官网；ghowlchoir.top以308跳到www，保留路径和查询参数。不要在edgeone.json添加对所有域名生效的$host到$wwwhost规则，否则会误伤workspace。转发的Host不是认证凭证，文件接口仍检查每次会话和团干权限。
+
+构建固定使用next build --webpack，并保留Edge runtime的middleware.ts入口。已观察到Makers在加载Turbopack/Node Proxy产物时出现“module factory is not available”，故暂不使用Next.js 16默认的Turbopack及proxy.ts。Next提示middleware命名弃用是已知兼容取舍，不要自动迁移。构建结束会检查middleware-manifest的Webpack Edge运行时及入口文件，日志应显示“Makers Edge middleware verified”。本地生产测试不替代Makers真实部署验证。
 
 现有Makers项目根目录改为apps/workspace，框架Next.js，构建命令npm run build，输出.next。不要再选apps/public-site或dist，也不能将整个仓库公开为静态目录。旧根目录index.html仅保留作参考。
 
