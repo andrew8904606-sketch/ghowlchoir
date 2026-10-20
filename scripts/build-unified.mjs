@@ -6,6 +6,7 @@ for (const [script, args, cwd] of [
   ["scripts/prepare.mjs", [], root],
   ["scripts/prepare-public.mjs", [], root],
   ["node_modules/next/dist/bin/next", ["build"], path.join(root, "apps/workspace")],
+  ["scripts/expose-dependencies.mjs", [], root],
 ]) {
   const result = spawnSync(process.execPath, [path.join(root, script), ...args], {
     cwd, stdio: "inherit", env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1" },

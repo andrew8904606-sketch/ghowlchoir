@@ -22,6 +22,8 @@
 
 统一构建依次准备PDF.js、构建Astro官网、将公开HTML存入服务端.generated清单并复制其静态资源、构建Next.js。官网HTML由Proxy直接返回，不套用工作区布局；只有公开构建输出会复制到public，网盘资料和环境文件不会复制。构建日志须出现“Unified site prepared: 19 public pages”和“Proxy (Middleware)”。
 
+Next构建完成后会运行expose-dependencies.mjs，将仓库根目录安装的依赖链接到应用node_modules，适配Makers插件对应用本地依赖目录的扫描。跳过反向指向apps的工作区链接并保留已有嵌套依赖，不复制密钥或源码到公开目录。日志应出现“Makers adapter dependencies ready”。这修复已观察到的scandir ENOENT；平台后续打包仍须以真实部署日志验证。超时字段已按平台提示使用cloudFunctions.maxDuration。
+
 首次部署后必须验证Makers适配后的Proxy仍然按Host分流、官网可播放B站、工作区响应no-store和noindex、所有私有接口鉴权有效。当前为避免跨域缓存混淆，两种HTML均no-store，官网每次访问也会经过应用入口；这比纯静态托管增加函数请求量。不要在平台设置覆盖成“缓存全部”。官网允许B站iframe，工作区禁止iframe，响应策略由Proxy按域名设置。
 
 ## 生产环境变量（唯一的ghowlchoir项目）

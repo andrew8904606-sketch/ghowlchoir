@@ -1,7 +1,7 @@
 {
   "buildCommand": "npm run build",
   "outputDirectory": ".next",
-  "cloudFunctions": { "nodejs": { "maxDuration": 120 } },
+  "cloudFunctions": { "maxDuration": 120 },
   "headers": [
     {
       "source": "/*",
