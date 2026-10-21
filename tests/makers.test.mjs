@@ -6,7 +6,6 @@ import path from "node:path";
 import { createStore } from "../apps/workspace/lib/store.mjs";
 import { createRepository } from "../apps/workspace/lib/repository.mjs";
 import { createIdentity } from "../apps/workspace/lib/identity.mjs";
-import { URI } from "otpauth";
 async function fixture() {
   const dir = await mkdtemp(path.join(tmpdir(), "choir-makers-test-"));
   const env = {
@@ -54,42 +53,39 @@ test("withdrawal wins over concurrent/stale publication and survives restart", a
   );
   assert.equal((await r.list()).length, 1);
 });
-test("login requires password+TOTP; logout and officer revocation survive other instances", async () => {
+test("password-only login rejects wrong credentials; logout and revocation survive other instances", async () => {
   const { s, env } = await fixture();
   const auth = createIdentity(s);
   const enrollment = await auth.provision({
     email: "officer@example.test",
+    username: "testofficer",
     password: "Test-password-928!!",
     name: "Test Officer",
     department: "operations",
     validUntil: "2099-01-01",
     admin: true,
   });
-  const otp = URI.parse(enrollment.totpURI);
-  const code = otp.generate();
-  await assert.rejects(auth.login("officer@example.test", "wrong", code));
-  await assert.rejects(
-    auth.login("officer@example.test", "Test-password-928!!", "bad"),
-  );
+  assert(!("totpSecret" in (await s.get("officers/" + enrollment.id))));
+  await assert.rejects(auth.login("officer@example.test", "wrong"));
+  await assert.rejects(auth.login("unknown@example.test", "Test-password-928!!"));
   const token = await auth.login(
-    "officer@example.test",
+    "TESTOFFICER",
     "Test-password-928!!",
-    code,
   );
   const second = createIdentity(createStore(env));
   assert.equal((await second.session(token)).id, enrollment.id);
+  await assert.rejects(auth.provision({ email: "other@example.test", username: "testofficer", password: "Test-password-928!!", name: "Other", department: "operations", validUntil: "2099-01-01" }), /USERNAME_EXISTS/);
   assert(!("totpSecret" in (await second.session(token))));
   await auth.logout(token);
   await assert.rejects(second.session(token));
   const next = await auth.login(
     "officer@example.test",
     "Test-password-928!!",
-    otp.generate(),
   );
   await second.revoke("officer@example.test");
   await assert.rejects(auth.session(next));
   await assert.rejects(
-    auth.login("officer@example.test", "Test-password-928!!", otp.generate()),
+    auth.login("officer@example.test", "Test-password-928!!"),
   );
 });
 test("expired sessions and officer terms fail closed", async () => {

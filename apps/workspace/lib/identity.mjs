@@ -1,6 +1,5 @@
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { TOTP, Secret } from "otpauth";
 import { AccessError, officerAllowed } from "./policy.mjs";
 import { store } from "./store.mjs";
 const digest = (v) => createHash("sha256").update(v).digest("hex");
@@ -20,6 +19,7 @@ export function createIdentity(s) {
   return {
     async provision({
       email,
+      username,
       password,
       name,
       department,
@@ -27,6 +27,11 @@ export function createIdentity(s) {
       admin = false,
     }) {
       email = email.trim().toLowerCase();
+      if (username !== undefined) {
+        if (typeof username !== "string" || !/^[a-zA-Z0-9_]{3,32}$/.test(username))
+          throw new Error("INVALID_OFFICER_INPUT");
+        username = username.toLowerCase();
+      }
       if (
         !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
         password.length < 12 ||
@@ -39,11 +44,13 @@ export function createIdentity(s) {
         throw new Error("INVALID_OFFICER_INPUT");
       const emailKey = "emails/" + digest(email);
       if (await s.get(emailKey)) throw new Error("EMAIL_EXISTS");
-      const id = randomUUID(),
-        secret = new Secret({ size: 20 });
+      const usernameKey = username ? "usernames/" + digest(username) : null;
+      if (usernameKey && await s.get(usernameKey)) throw new Error("USERNAME_EXISTS");
+      const id = randomUUID();
       const account = {
         id,
         email,
+        ...(username ? { username } : {}),
         name,
         department,
         validUntil,
@@ -52,37 +59,29 @@ export function createIdentity(s) {
         isOfficer: true,
         mode: "live",
         passwordHash: await hashPassword(password),
-        totpSecret: secret.base32,
       };
       await s.put("officers/" + id, account);
       await s.put(emailKey, { id });
-      return {
-        id,
-        totpURI: new TOTP({
-          issuer: "中大东团",
-          label: email,
-          secret,
-        }).toString(),
-      };
+      if (usernameKey) await s.put(usernameKey, { id });
+      return { id };
     },
-    async login(email, password, code) {
+    async login(email, password) {
       if (
         typeof email !== "string" ||
         email.length > 254 ||
         typeof password !== "string" ||
-        password.length > 256 ||
-        typeof code !== "string" ||
-        !/^\d{6}$/.test(code)
+        password.length > 256
       )
         throw new AccessError("LOGIN_FAILED", 401);
-      const hash = digest(email.trim().toLowerCase());
+      const identifier = email.trim().toLowerCase();
+      const hash = digest(identifier);
       // Per-account append-only attempts survive cold starts. No read-modify-write counter.
       const bucket =
         "login-attempts/" + hash + "/" + Math.floor(Date.now() / 300000);
       await s.put(bucket + "/" + randomUUID(), { at: Date.now() });
       if ((await s.list(bucket)).length > 10)
         throw new AccessError("RATE_LIMIT", 429);
-      const pointer = await s.get("emails/" + hash);
+      const pointer = await s.get((identifier.includes("@") ? "emails/" : "usernames/") + hash);
       let a;
       try {
         if (pointer) a = await officer(pointer.id);
@@ -92,13 +91,7 @@ export function createIdentity(s) {
         throw new AccessError("LOGIN_FAILED", 401);
       }
       const ok = await verifyPassword({ hash: a.passwordHash, password });
-      if (
-        !ok ||
-        new TOTP({ secret: Secret.fromBase32(a.totpSecret) }).validate({
-          token: code,
-          window: 1,
-        }) === null
-      )
+      if (!ok)
         throw new AccessError("LOGIN_FAILED", 401);
       const token = randomBytes(32).toString("hex"),
         key = digest(token);

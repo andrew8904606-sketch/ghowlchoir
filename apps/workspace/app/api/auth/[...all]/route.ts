@@ -24,7 +24,7 @@ export async function POST(request: Request) {
     const data = JSON.parse(
       (await boundedBytes(request.body, 4096)).toString(),
     );
-    const token = await identity().login(data.email, data.password, data.code);
+    const token = await identity().login(data.email, data.password);
     return Response.json(
       { ok: true },
       {

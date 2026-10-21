@@ -15,7 +15,7 @@ export function safeError(error: unknown) {
   );
 }
 const messages: Record<string, string> = {
-  LOGIN_FAILED: "邮箱、密码或验证码不正确，或账号已失效。",
+  LOGIN_FAILED: "账号、邮箱或密码不正确，或账号已失效。",
   INVALID_INPUT: "请核对资料信息和文件。",
   INVALID_PDF: "预览需要有效的PDF文件（最大4MB）。",
   FILE_TOO_LARGE: "文件为空或超过大小限制，上传文件请控制在4MB以内。",
@@ -32,7 +32,6 @@ const messages: Record<string, string> = {
   ACCESS_DENIED: "此操作不在你的权限范围内。",
   STORAGE_NOT_CONFIGURED: "资料库尚未接入。",
   FILE_NOT_READY: "资料尚未准备完成。",
-  MFA_REQUIRED: "请先启用双重验证。",
   SESSION_IDLE: "会话已过期，请重新登录。",
   STORAGE_UNAVAILABLE: "文件服务暂时不可用。",
   RATE_LIMIT: "操作过于频繁，请稍后重试。",

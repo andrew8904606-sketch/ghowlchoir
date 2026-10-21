@@ -2,7 +2,6 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import path from "node:path";
 import assert from "node:assert/strict";
-import { URI } from "otpauth";
 import { chromium } from "@playwright/test";
 import { createStore } from "../apps/workspace/lib/store.mjs";
 import { createIdentity } from "../apps/workspace/lib/identity.mjs";
@@ -32,13 +31,13 @@ const storage = createStore(env),
 const password = "Test-only-password-928!";
 const enrollment = await ident.provision({
   email: "admin@example.test",
+  username: "testadmin",
   name: "Test Admin",
   password,
   department: "operations",
   validUntil: "2099-01-01",
   admin: true,
 });
-const otp = URI.parse(enrollment.totpURI);
 const server = spawn(
   process.execPath,
   [
@@ -81,9 +80,9 @@ try {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(base + "/login");
-  await page.getByLabel("邮箱", { exact: true }).fill("admin@example.test");
+  await page.getByLabel("账号或邮箱", { exact: true }).fill("testadmin");
   await page.getByLabel("密码", { exact: true }).fill(password);
-  await page.getByLabel("验证器代码").fill(otp.generate());
+  assert.equal(await page.locator('input[name="code"]').count(), 0);
   await page.getByRole("button", { name: "登录工作区 →" }).click();
   await page.waitForURL(base + "/");
   const cookies = await context.cookies();
@@ -182,7 +181,6 @@ try {
   const token = await ident.login(
     "admin@example.test",
     password,
-    otp.generate(),
   );
   await ident.revoke("admin@example.test");
   assert.equal(
@@ -195,7 +193,7 @@ try {
   );
   assert.deepEqual(errors, []);
   console.log(
-    "PASS: real password + TOTP login, secure cookie, upload form, fake PDF rejected, cloud failure stays private, file index, score preview denied, CSRF, logout and officer revocation. No remote cloud writes.",
+    "PASS: password-only login with no verifier field, secure cookie, upload form, fake PDF rejected, cloud failure stays private, file index, score preview denied, CSRF, logout and officer revocation. No remote cloud writes.",
   );
 } finally {
   await browser?.close();

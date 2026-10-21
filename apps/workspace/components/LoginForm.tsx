@@ -15,7 +15,6 @@ export default function LoginForm({ review }: { review: boolean }) {
         body: JSON.stringify({
           email: data.get("email"),
           password: data.get("password"),
-          code: data.get("code"),
         }),
       });
       const result = await response.json();
@@ -23,7 +22,7 @@ export default function LoginForm({ review }: { review: boolean }) {
         setError(
           result.code === "SERVICE_UNAVAILABLE"
             ? "正式账号服务尚未配置。请联系团务管理员。"
-            : "登录未成功，请核对账号、密码或验证码。",
+            : "登录未成功，请核对账号和密码。",
         );
         return;
       }
@@ -52,13 +51,13 @@ export default function LoginForm({ review }: { review: boolean }) {
       <form onSubmit={login}>
         <>
           <label>
-            邮箱
+            账号或邮箱
             <input
-              type="email"
+              type="text"
               name="email"
               autoComplete="username"
               required
-              placeholder="你的团干账号邮箱"
+              placeholder="输入账号或关联邮箱"
             />
           </label>
           <label>
@@ -69,17 +68,6 @@ export default function LoginForm({ review }: { review: boolean }) {
               autoComplete="current-password"
               required
               placeholder="输入个人账号密码"
-            />
-          </label>
-          <label>
-            验证器代码
-            <input
-              name="code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              required
-              pattern="[0-9]{6}"
-              maxLength={6}
             />
           </label>
         </>
