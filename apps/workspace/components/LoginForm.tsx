@@ -20,9 +20,13 @@ export default function LoginForm({ review }: { review: boolean }) {
       const result = await response.json();
       if (!response.ok) {
         setError(
-          result.code === "SERVICE_UNAVAILABLE"
-            ? "正式账号服务尚未配置。请联系团务管理员。"
-            : "登录未成功，请核对账号和密码。",
+          response.status >= 500
+            ? "登录服务暂时不可用，请联系团务管理员检查资料库配置。"
+            : response.status === 429
+              ? "登录尝试过于频繁，请稍后再试。"
+              : response.status === 403
+                ? "登录来源校验失败，请从工作区正式地址重新打开。"
+                : "登录未成功，请核对账号和密码。",
         );
         return;
       }
