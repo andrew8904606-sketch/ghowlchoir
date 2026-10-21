@@ -20,6 +20,7 @@ export type Resource = {
   allowedUsers?: string[];
   updated: string;
   uploadState?: string;
+  transferBlocked?: boolean;
 };
 export const samples: Resource[] = [
   {
@@ -121,6 +122,6 @@ export async function resourceIndexFor(actor: Actor): Promise<Resource[]> {
   if (actor.mode === "review") return reviewResources(actor);
   return (await repository().list()).filter(
     (r: Resource) =>
-      r.department === "all" || r.department === actor.department,
+      r.department === "all" || r.department === actor.department || r.allowedUsers?.includes(actor.id),
   );
 }

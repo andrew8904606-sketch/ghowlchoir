@@ -19,6 +19,8 @@ async function handle(
     if (!["preview", "download"].includes(action))
       throw new AccessError("NOT_FOUND", 404);
     const resource = await getResource(actor, id);
+    if (resource.transferBlocked || resource.bytes > 4 * 1024 * 1024)
+      throw new AccessError("FILE_TOO_LARGE", 413);
     const bytes = await fileBytes(
       actor,
       resource,

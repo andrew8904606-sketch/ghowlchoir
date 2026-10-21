@@ -148,6 +148,14 @@ try {
     updated: new Date().toISOString(),
   });
   await repo.publish("score-test", enrollment.id);
+  await repo.reserve({ id: "large-import-test", title: "Large private imported score", summary: "Test metadata only", category: "score", department: "private", allowedUsers: [enrollment.id], previewMode: "none", filename: "large.pdf", storageKey: "existing/曲库/large.pdf", bytes: 5 * 1024 * 1024, transferBlocked: true, year: "待整理", version: "原件", updated: new Date().toISOString() });
+  await repo.publish("large-import-test", enrollment.id);
+  assert.equal((await context.request.get(base + "/api/resources/large-import-test/download")).status(), 413);
+  await page.goto(base + "/library/large-import-test");
+  await page.getByText(/此文件超过当前网站的4MiB传输上限/).waitFor();
+  assert.equal(await page.locator('a[href="/api/resources/large-import-test/download"]').count(), 0);
+  await page.goto(base + "/admin/resources");
+  await page.getByRole("heading", { name: "Large private imported score" }).waitFor();
   assert.equal(
     (
       await context.request.get(base + "/api/resources/score-test/preview")

@@ -164,7 +164,7 @@ export default async function Workspace({
               </div>
               <div>
                 <dt>访问范围</dt>
-                <dd>授权团干</dd>
+                <dd>{resource.department === "private" ? "指定管理员" : "授权团干"}</dd>
               </div>
               <div>
                 <dt>文件名称</dt>
@@ -180,12 +180,12 @@ export default async function Workspace({
                   在线预览 ↗
                 </a>
               )}
-              <a
+              {resource.transferBlocked ? <p className="muted">此文件超过当前网站的4MiB传输上限，请联系管理员通过坚果云获取原件。</p> : <a
                 className="button secondary"
                 href={`/api/resources/${resource.id}/download`}
               >
                 下载原件 ↓
-              </a>
+              </a>}
             </div>
             <p className="muted">
               {resource.category === "score"

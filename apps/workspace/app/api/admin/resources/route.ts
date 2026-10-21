@@ -101,7 +101,7 @@ export async function DELETE(request: Request) {
       item.status = "withdrawn";
     } else {
       const item = await repository().get(id);
-      if (!item || !["all", actor.department].includes(item.department))
+      if (!item || (!["all", actor.department].includes(item.department) && !item.allowedUsers?.includes(actor.id)))
         throw new AccessError("NOT_FOUND", 404);
       await repository().withdraw(id, actor.id);
     }

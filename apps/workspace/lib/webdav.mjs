@@ -47,7 +47,9 @@ export function createDav(env, fetcher = fetch) {
   }
   async function request(actor, key, method, body, headers = {}) {
     const c = config(actor);
-    const suffix = key ? "/" + safeStorageKey(key) : "";
+    const encoded = key ? safeStorageKey(key) : "";
+    // Virtual prefix used only for registered pre-existing files under the dedicated root.
+    const suffix = key ? "/" + (key.startsWith("existing/") ? encoded.slice("existing/".length) : encoded) : "";
     let r;
     try {
       r = await fetcher("https://dav.jianguoyun.com/dav/" + c.root + suffix, {
@@ -80,6 +82,18 @@ export function createDav(env, fetcher = fetch) {
     );
   }
   return {
+    async listMetadata(actor, relative = "") {
+      if (!actor?.admin) throw new AccessError("ACCESS_DENIED", 403);
+      const r = await request(actor, relative ? "existing/" + relative : "", "PROPFIND",
+        '<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:resourcetype/><d:getcontentlength/><d:getlastmodified/><d:getcontenttype/><d:getetag/></d:prop></d:propfind>',
+        { Depth: "1", "Content-Type": "application/xml; charset=utf-8" });
+      await ensure(r);
+      if (r.status !== 207) {
+        await r.body?.cancel();
+        throw new AccessError("INVALID_DIRECTORY_RESPONSE", 503);
+      }
+      return (await boundedBytes(r.body, 6 * 1024 * 1024)).toString("utf8");
+    },
     async check(actor) {
       const r = await request(actor, "", "PROPFIND", undefined, { Depth: "0" });
       await ensure(r);
@@ -100,6 +114,7 @@ export function createDav(env, fetcher = fetch) {
       if (!actor.admin) throw new AccessError("ACCESS_DENIED", 403);
       config(actor);
       safeStorageKey(key);
+      if (key.startsWith("existing/")) throw new AccessError("ACCESS_DENIED", 403);
       if (!bytes.length || bytes.length > UPLOAD_LIMIT)
         throw new AccessError("FILE_TOO_LARGE", 413);
       // The dedicated root must already exist; only create directories below it.

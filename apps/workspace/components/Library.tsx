@@ -64,7 +64,7 @@ export default function Library({
               <div className="resource-meta">
                 <span>{r.year}</span>
                 <span>{r.version}</span>
-                <span>{r.previewMode === "pdf" ? "可站内预览" : "仅下载"}</span>
+                <span>{r.transferBlocked ? "文件较大，请联系管理员获取" : r.previewMode === "pdf" ? "可站内预览" : "仅下载"}</span>
               </div>
             </div>
             <div className="resource-actions">
@@ -73,12 +73,12 @@ export default function Library({
                   预览 ↗
                 </a>
               )}
-              <a
+              {!r.transferBlocked && <a
                 className="small-button"
                 href={`/api/resources/${r.id}/download`}
               >
                 下载 ↓
-              </a>
+              </a>}
             </div>
           </article>
         ))}

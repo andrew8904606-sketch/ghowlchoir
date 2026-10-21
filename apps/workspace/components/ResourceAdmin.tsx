@@ -192,7 +192,7 @@ export default function ResourceAdmin({
                       ? "上传失败或未确认，请核对网盘"
                       : "上传尚未完成"}{" "}
                 · {r.version} ·{" "}
-                {r.previewMode === "pdf" ? "站内预览及下载" : "仅下载"}
+                {r.transferBlocked ? "超出网站传输上限" : r.previewMode === "pdf" ? "站内预览及下载" : "仅下载"}
               </p>
             </div>
             <button

@@ -44,8 +44,9 @@ export function safeStorageKey(key) {
     throw new AccessError("INVALID_STORAGE_KEY", 400);
   if (key.split("/").some((p) => !p || p === "." || p === ".."))
     throw new AccessError("INVALID_STORAGE_KEY", 400);
-  if (!["scores", "archives", "handbooks"].includes(key.split("/")[0]))
+  if (!["scores", "archives", "handbooks", "existing"].includes(key.split("/")[0]))
     throw new AccessError("STORAGE_OUTSIDE_SCOPE", 400);
+  if (key === "existing") throw new AccessError("INVALID_STORAGE_KEY", 400);
   return key.split("/").map(encodeURIComponent).join("/");
 }
 export function parseRange(header, size) {

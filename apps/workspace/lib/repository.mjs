@@ -32,10 +32,10 @@ export function createRepository(s) {
     async list() {
       const keys = await s.list("resources");
       const rows = [];
-      for (let i = 0; i < keys.length; i += 10) {
+      for (let i = 0; i < keys.length; i += 25) {
         const batch = await Promise.all(
           keys
-            .slice(i, i + 10)
+            .slice(i, i + 25)
             .map((k) => this.get(k.slice("resources/".length))),
         );
         rows.push(...batch.filter(Boolean));
