@@ -148,6 +148,19 @@ try {
     updated: new Date().toISOString(),
   });
   await repo.publish("score-test", enrollment.id);
+  await page.goto(base + "/library/score-test");
+  await page.getByRole("button", { name: "下载原件 ↓" }).click();
+  await page.getByRole("dialog").getByRole("heading", { name: "资料库尚未接通" }).waitFor();
+  assert.equal(page.url(), base + "/library/score-test");
+  await page.screenshot({ path: ".qa/screenshots/file-notice.png" });
+  await page.getByRole("button", { name: "知道了" }).click();
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.route("**/api/resources/score-test/download", route => route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ code: "STORAGE_AUTH_FAILED", requestId: "775777be-0a62-463f-aada-83380c1950c8" }) }));
+  await page.getByRole("button", { name: "下载原件 ↓" }).click();
+  await page.getByRole("dialog").getByRole("heading", { name: "资料库连接需要更新" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.unroute("**/api/resources/score-test/download");
   await repo.reserve({ id: "large-import-test", title: "Large private imported score", summary: "Test metadata only", category: "score", department: "private", allowedUsers: [enrollment.id], previewMode: "none", filename: "large.pdf", storageKey: "existing/曲库/large.pdf", bytes: 5 * 1024 * 1024, transferBlocked: true, year: "待整理", version: "原件", updated: new Date().toISOString() });
   await repo.publish("large-import-test", enrollment.id);
   assert.equal((await context.request.get(base + "/api/resources/large-import-test/download")).status(), 413);

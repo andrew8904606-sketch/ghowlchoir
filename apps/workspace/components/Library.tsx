@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import type { Resource } from "../lib/resources";
+import DownloadButton from "./DownloadButton";
 export default function Library({
   resources,
   scores = false,
@@ -73,12 +74,7 @@ export default function Library({
                   预览 ↗
                 </a>
               )}
-              {!r.transferBlocked && <a
-                className="small-button"
-                href={`/api/resources/${r.id}/download`}
-              >
-                下载 ↓
-              </a>}
+              {!r.transferBlocked && <DownloadButton id={r.id} filename={r.filename} />}
             </div>
           </article>
         ))}

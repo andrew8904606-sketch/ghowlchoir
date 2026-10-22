@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
 import type { Resource } from "../lib/resources";
+import FileNotice, { type Notice } from "./FileNotice";
+import { fileFeedback, responseFeedback } from "../lib/file-feedback.mjs";
 export default function ResourceAdmin({
   resources,
   review,
@@ -14,6 +16,7 @@ export default function ResourceAdmin({
     [preview, setPreview] = useState("pdf"),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -30,12 +33,12 @@ export default function ResourceAdmin({
         },
       );
       if (!r.ok) {
-        setError((await r.json()).message || "登记未成功，请核对字段。");
+        setNotice(await responseFeedback(r));
         return;
       }
       window.location.reload();
     } catch {
-      setError("暂时无法保存。");
+      setNotice(fileFeedback("UNKNOWN"));
     } finally {
       setBusy(false);
     }
@@ -51,13 +54,16 @@ export default function ResourceAdmin({
         body: JSON.stringify({ id }),
       });
       if (r.ok) window.location.reload();
-      else setError("撤下未成功，请重试。");
+      else setNotice(await responseFeedback(r));
+    } catch {
+      setNotice(fileFeedback("UNKNOWN"));
     } finally {
       setBusy(false);
     }
   }
   return (
     <>
+      <FileNotice notice={notice} onClose={() => setNotice(null)} />
       {!review && (
         <button
           className="small-button"
@@ -66,11 +72,9 @@ export default function ResourceAdmin({
             setBusy(true);
             try {
               const r = await fetch("/api/admin/storage", { method: "POST" });
-              setError(
-                r.ok ? "坚果云目录连接正常。" : (await r.json()).message,
-              );
+              setNotice(r.ok ? { title: "资料库连接正常", message: "已成功连接坚果云专用目录。" } : await responseFeedback(r));
             } catch {
-              setError("连接检查失败。");
+              setNotice(fileFeedback("UNKNOWN"));
             } finally {
               setBusy(false);
             }
@@ -186,6 +190,8 @@ export default function ResourceAdmin({
                 {r.filename} · {Math.ceil(r.bytes / 1024)} KB ·{" "}
                 {r.status === "published"
                   ? "已发布"
+                  : r.status === "source-missing"
+                    ? "源文件已移除"
                   : r.status === "withdrawn"
                     ? "已撤下"
                     : r.uploadState === "failed"

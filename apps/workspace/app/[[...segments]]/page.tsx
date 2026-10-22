@@ -12,6 +12,7 @@ import Library from "../../components/Library";
 import Logout from "../../components/Logout";
 import PdfReader from "../../components/PdfReader";
 import ResourceAdmin from "../../components/ResourceAdmin";
+import DownloadButton from "../../components/DownloadButton";
 export const dynamic = "force-dynamic";
 export default async function Workspace({
   params,
@@ -136,7 +137,7 @@ export default async function Workspace({
           <a className="back-link" href={`/library/${resource.id}`}>
             ← 返回资料详情
           </a>
-          <PdfReader id={resource.id} title={resource.title} />
+          <PdfReader id={resource.id} title={resource.title} filename={resource.filename} />
         </>
       );
     } else if (segments.length === 2) {
@@ -180,12 +181,7 @@ export default async function Workspace({
                   在线预览 ↗
                 </a>
               )}
-              {resource.transferBlocked ? <p className="muted">此文件超过当前网站的4MiB传输上限，请联系管理员通过坚果云获取原件。</p> : <a
-                className="button secondary"
-                href={`/api/resources/${resource.id}/download`}
-              >
-                下载原件 ↓
-              </a>}
+              {resource.transferBlocked ? <p className="muted">此文件超过当前网站的4MiB传输上限，请联系管理员通过坚果云获取原件。</p> : <DownloadButton id={resource.id} filename={resource.filename} className="button secondary">下载原件 ↓</DownloadButton>}
             </div>
             <p className="muted">
               {resource.category === "score"

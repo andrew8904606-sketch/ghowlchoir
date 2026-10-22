@@ -1,0 +1,33 @@
+const notices = {
+  INVALID_INPUT: ["请核对填写内容", "请补全资料信息，并检查文件格式和大小后再提交。"],
+  FILE_TYPE_NOT_ALLOWED: ["暂不支持这种格式", "请选择上传表单支持的文件格式，或联系管理员协助归档。"],
+  INVALID_SCOPE: ["请重新选择访问范围", "可以选择本部门或全体有效团干。"],
+  STORAGE_AUTH_FAILED: ["资料库连接需要更新", "坚果云未允许本次访问。请联系管理员检查线上应用密码与目录权限。"],
+  STORAGE_NOT_CONFIGURED: ["资料库尚未接通", "请联系管理员完成坚果云连接配置后再试。"],
+  SOURCE_NOT_FOUND: ["原文件已移动或移除", "这份资料的网盘位置可能发生了变化，请联系管理员更新资料索引。"],
+  STORAGE_RATE_LIMIT: ["资料库需要稍作休息", "坚果云访问次数暂时达到限制，请稍后再试，避免连续点击。"],
+  RATE_LIMIT: ["操作有些频繁", "请稍等一分钟后再试。"],
+  STORAGE_TIMEOUT: ["连接等待时间较长", "坚果云暂时未能响应。请稍后重试，上传操作请先检查是否已经归档。"],
+  STORAGE_UNAVAILABLE: ["资料库暂时无法连接", "请稍后再试；如果持续出现，请联系管理员。"],
+  STORAGE_FULL: ["网盘空间不足", "请联系管理员清理坚果云空间后再上传。"],
+  FILE_LOCKED: ["文件正在被使用", "坚果云中的文件暂时被锁定，请稍后重试。"],
+  FILE_CONFLICT: ["文件已存在或发生变化", "为避免覆盖已有资料，本次操作已停止，请刷新资料列表后核对。"],
+  FILE_CHANGED: ["资料已更新", "请刷新页面，使用最新版本重新操作。"],
+  FILE_TOO_LARGE: ["文件超出传输范围", "网站当前支持不超过 4 MB 的非空文件，请联系管理员获取较大的原件。"],
+  LOGIN_REQUIRED: ["请重新登录", "登录状态已失效，请登录团干账号后继续。"],
+  SESSION_IDLE: ["请重新登录", "长时间未操作，登录状态已过期。"],
+  OFFICER_REQUIRED: ["需要有效的团干身份", "请核对账号有效期，或联系管理员确认权限。"],
+  ACCESS_DENIED: ["暂时没有操作权限", "请联系管理员确认这份资料的访问范围。"],
+  NOT_FOUND: ["资料暂不可用", "这份资料可能已撤下、源文件已移除，或不在你的访问范围内。"],
+  INVALID_PDF: ["这份文件无法预览", "文件可能不是有效的 PDF，请联系管理员核对原件。"],
+  FILE_NOT_READY: ["资料尚未准备好", "请稍后刷新，或联系管理员确认归档进度。"],
+};
+export function fileFeedback(code, requestId) {
+  const [title, message] = notices[code] || ["暂时未能完成操作", "请检查网络后重试；如果持续出现，请联系管理员。"];
+  return { title, message, requestId: typeof requestId === "string" && /^[a-f0-9-]{36}$/.test(requestId) ? requestId : "", login: ["LOGIN_REQUIRED", "SESSION_IDLE"].includes(code) };
+}
+export async function responseFeedback(response) {
+  let data;
+  try { data = await response.json(); } catch {}
+  return fileFeedback(data?.code || (response.status === 401 ? "LOGIN_REQUIRED" : "UNKNOWN"), data?.requestId);
+}

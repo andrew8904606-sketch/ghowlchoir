@@ -1,4 +1,20 @@
 @import "../../../packages/design-tokens/tokens.css";
+.file-notice {
+  width: min(480px, calc(100% - 32px));
+  padding: clamp(24px, 5vw, 36px);
+  border: 1px solid var(--blue-deep);
+  border-top: 6px solid var(--blue-deep);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 8px 8px 0 var(--lime);
+  font: inherit;
+}
+.file-notice::backdrop { background: rgb(14 35 52 / 45%); }
+.file-notice h2 { margin: 12px 0; font-size: 24px; line-height: 1.4; }
+.file-notice p { margin: 12px 0; }
+.notice-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.notice-reference { font-size: 11px; overflow-wrap: anywhere; }
 .admin-form {
   margin-bottom: 32px;
 }

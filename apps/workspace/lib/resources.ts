@@ -21,6 +21,7 @@ export type Resource = {
   updated: string;
   uploadState?: string;
   transferBlocked?: boolean;
+  sourceMissing?: boolean;
 };
 export const samples: Resource[] = [
   {

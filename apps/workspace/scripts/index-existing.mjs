@@ -14,7 +14,7 @@ const hash = s => createHash("sha256").update(s).digest("hex");
 const identityService = identity();
 let token;
 try {
-  if (!["scan", "import"].includes(mode) || process.env.CHOIR_STORAGE !== "makers") throw Error("INVALID_MODE");
+  if (!["scan", "import", "sync"].includes(mode) || process.env.CHOIR_STORAGE !== "makers") throw Error("INVALID_MODE");
   // Credentials are read only from the private environment; every DAV call has a current actor.
   token = await identityService.login(process.env.OFFICER_USERNAME || "zddt", process.env.OFFICER_INITIAL_PASSWORD);
   const actor = async () => {
@@ -71,7 +71,27 @@ try {
     const report = JSON.parse(await readFile(reportFile, "utf8"));
     if (!report.complete || report.scope !== scope || Date.now() - Date.parse(report.at) > 24 * 3600000) throw Error("SCAN_REPORT_STALE_OR_WRONG_SCOPE");
     const a = await actor(), repo = repository();
-    const indexedPaths = new Set((await repo.list()).map(r => r.storageKey?.replace(/^existing\//, "")));
+    const rows = await repo.list();
+    if (mode === "sync") {
+      if (!report.files.length && !process.argv.includes("--confirm-empty")) throw Error("EMPTY_SCAN_REQUIRES_CONFIRMATION");
+      const current = new Map(report.files.map(f => [f.key, f]));
+      let missing = 0, refreshed = 0;
+      const eligible = rows.filter(r => r.source === "jianguoyun-import" && r.storageKey?.startsWith("existing/"));
+      for (let i = 0; i < eligible.length; i += 3) {
+        await Promise.all(eligible.slice(i, i + 3).map(async r => {
+          await actor();
+          const f = current.get(r.storageKey.slice("existing/".length));
+          // Unsupported or ambiguous metadata must not mark an existing record missing.
+          if (f?.skipped) return;
+          await repo.syncImported(r.id, f ? { sourceMissing: false, bytes: f.bytes, sourceEtag: f.etag, sourceModified: f.modified } : { sourceMissing: true }, a.id);
+          if (f) refreshed++; else missing++;
+        }));
+        if ((i + 3) % 75 === 0) console.log(JSON.stringify({ missing, refreshed }));
+      }
+      console.log(JSON.stringify({ synchronized: true, missing, refreshed }));
+      await writeFile(".local/dav-inventory/sync-result.json", JSON.stringify({ at: new Date().toISOString(), scope, missing, refreshed }), { mode: 0o600 });
+    }
+    const indexedPaths = new Set(rows.map(r => r.storageKey?.replace(/^existing\//, "")));
     let imported = 0, alreadyIndexed = 0, skipped = 0;
     const pending = [];
     for (const f of report.files) {

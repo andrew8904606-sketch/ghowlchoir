@@ -14,6 +14,7 @@ export function createRepository(s) {
       if (!r) return null;
       const withdrawn = await s.get("withdrawals/" + id);
       if (withdrawn) return { ...r, status: "withdrawn" };
+      if (r.sourceMissing) return { ...r, status: "source-missing", previewCurrent: false };
       const ready = await s.get("ready/" + id);
       if (ready)
         return {
@@ -52,6 +53,18 @@ export function createRepository(s) {
         previewCurrent: false,
         uploadState: "pending",
       });
+    },
+    async syncImported(id, metadata, actorId) {
+      id = valid(id);
+      const r = await s.get("resources/" + id);
+      if (!r || r.source !== "jianguoyun-import")
+        throw new AccessError("ACCESS_DENIED", 403);
+      // Preserve permissions, categorisation and permanent manual withdrawals.
+      const { sourceMissing, bytes, sourceEtag, sourceModified } = metadata;
+      await this.audit(actorId, id, "source-sync", "allowed");
+      await s.put("resources/" + id, { ...r, sourceMissing: !!sourceMissing,
+        ...(bytes !== undefined ? { bytes, transferBlocked: bytes > 4 * 1024 * 1024, sourceEtag, sourceModified } : {}),
+        sourceCheckedAt: new Date().toISOString() });
     },
     async publish(id, actorId) {
       id = valid(id);

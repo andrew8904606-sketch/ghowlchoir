@@ -1,12 +1,16 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
+import DownloadButton from "./DownloadButton";
+import { responseFeedback } from "../lib/file-feedback.mjs";
 export default function PdfReader({
   id,
   title,
+  filename,
 }: {
   id: string;
   title: string;
+  filename?: string;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null),
     wrap = useRef<HTMLDivElement>(null),
@@ -29,14 +33,22 @@ export default function PdfReader({
   useEffect(() => {
     let cancelled = false;
     let task: import("pdfjs-dist").PDFDocumentLoadingTask | undefined;
+    const controller = new AbortController();
+    let failureMessage = "";
     setError("");
     setBusy(true);
     (async () => {
       try {
         const engine = await import("pdfjs-dist");
         engine.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+        const response = await fetch(`/api/resources/${id}/preview`, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) {
+          const notice = await responseFeedback(response);
+          failureMessage = notice.title + "。" + notice.message + (notice.requestId ? " 问题编号：" + notice.requestId : "");
+          throw new Error("PREVIEW_REQUEST_FAILED");
+        }
         task = engine.getDocument({
-          url: `/api/resources/${id}/preview`,
+          data: new Uint8Array(await response.arrayBuffer()),
           withCredentials: true,
           disableRange: true,
           disableStream: true,
@@ -60,7 +72,7 @@ export default function PdfReader({
       } catch {
         if (!cancelled) {
           setError(
-            "暂时无法预览。这可能是权限已过期、文件未就绪或格式不受支持。可以返回详情，重新登录或下载原件。",
+            failureMessage || "暂时无法预览，请返回详情重试，或联系管理员核对文件格式。",
           );
           setBusy(false);
         }
@@ -68,6 +80,7 @@ export default function PdfReader({
     })();
     return () => {
       cancelled = true;
+      controller.abort();
       render.current?.cancel();
       task?.destroy();
       pdf.current = null;
@@ -159,7 +172,7 @@ export default function PdfReader({
           </button>
           <button onClick={() => setZoom(1)}>适应宽度</button>
         </div>
-        <a href={`/api/resources/${id}/download`}>下载原件 ↓</a>
+        <DownloadButton id={id} filename={filename || title + ".pdf"}>下载原件 ↓</DownloadButton>
       </div>
       {busy && !error && (
         <p className="reader-status" role="status">

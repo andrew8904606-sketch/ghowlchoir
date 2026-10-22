@@ -60,8 +60,8 @@ export function createDav(env, fetcher = fetch) {
         cache: "no-store",
         signal: AbortSignal.timeout(60000),
       });
-    } catch {
-      throw new AccessError("STORAGE_UNAVAILABLE", 503);
+    } catch (e) {
+      throw new AccessError(e?.name === "TimeoutError" ? "STORAGE_TIMEOUT" : "STORAGE_UNAVAILABLE", 503);
     }
     return r;
   }
@@ -75,7 +75,10 @@ export function createDav(env, fetcher = fetch) {
           ? "STORAGE_RATE_LIMIT"
           : r.status === 401 || r.status === 403
             ? "STORAGE_AUTH_FAILED"
-            : r.status === 412
+            : r.status === 507 ? "STORAGE_FULL"
+            : r.status === 423 ? "FILE_LOCKED"
+            : r.status === 408 || r.status === 504 ? "STORAGE_TIMEOUT"
+            : r.status === 412 || r.status === 409
               ? "FILE_CONFLICT"
               : "STORAGE_UNAVAILABLE",
       r.status === 404 ? 404 : r.status === 412 ? 409 : 503,

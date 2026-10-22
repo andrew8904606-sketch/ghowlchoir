@@ -81,6 +81,11 @@ test("failure statuses are sanitized; no secret response body leaks", async () =
     [429, "STORAGE_RATE_LIMIT"],
     [404, "SOURCE_NOT_FOUND"],
     [412, "FILE_CONFLICT"],
+    [403, "STORAGE_AUTH_FAILED"],
+    [409, "FILE_CONFLICT"],
+    [423, "FILE_LOCKED"],
+    [507, "STORAGE_FULL"],
+    [504, "STORAGE_TIMEOUT"],
   ]) {
     const dav = createDav(
       env,
