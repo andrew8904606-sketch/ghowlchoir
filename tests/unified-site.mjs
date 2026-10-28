@@ -53,7 +53,8 @@ try {
   const login = await request("workspace.ghowlchoir.top", "/login");
   assert.equal(login.status, 200);
   assert.match(login.headers.get("x-robots-tag"), /noindex/);
-  assert.match(login.headers.get("content-security-policy"), /frame-src 'none'/);
+  assert.match(login.headers.get("content-security-policy"), /frame-src 'self'/);
+  assert.match(login.headers.get("content-security-policy"), /frame-ancestors 'none'/);
   assert.match(await login.text(), /团干工作区/);
   for (const url of ["/api/resources", "/api/resources/demo-score/download"]) {
     assert.equal((await request("workspace.ghowlchoir.top", url)).status, 401);

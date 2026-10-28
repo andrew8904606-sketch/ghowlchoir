@@ -22,12 +22,7 @@ export function resourceAllowed(actor, resource, action) {
     !resource.allowedUsers?.includes(actor.id)
   )
     return false;
-  if (action === "preview")
-    return (
-      resource.category !== "score" &&
-      resource.previewMode === "pdf" &&
-      resource.previewCurrent === true
-    );
+  if (action === "preview") return false;
   return action === "metadata" || action === "download";
 }
 export function safeStorageKey(key) {

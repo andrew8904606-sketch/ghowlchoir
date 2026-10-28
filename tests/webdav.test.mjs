@@ -125,6 +125,31 @@ test("WebDAV file fetch and root probe return only expected content", async () =
   assert.equal(calls[1].method, "PROPFIND");
   assert.equal(calls[1].headers.Depth, "0");
 });
+test("native downloads return an unread stream even above the legacy 4MiB buffer limit", async () => {
+  let pulled = 0, cancelled = false;
+  const body = new ReadableStream({ pull(controller) { pulled++; controller.enqueue(new Uint8Array(1024)); }, cancel() { cancelled = true; } }, { highWaterMark: 0 });
+  const dav = createDav(env, async () => new Response(body, { headers: { "Content-Length": String(8 * 1024 * 1024) } }));
+  const response = await dav.openDownload(actor, "archives/large.pdf");
+  assert.equal(pulled, 0);
+  const reader = response.body.getReader();
+  assert.equal((await reader.read()).value.byteLength, 1024);
+  assert.equal(pulled, 1);
+  await reader.cancel(); assert(cancelled);
+});
+test("stream upload supports regular officers without a full-file buffer", async () => {
+  let uploaded;
+  const dav = createDav(env, async (_url, options) => {
+    if (options.method === "PUT") {
+      assert(options.body instanceof ReadableStream);
+      assert.equal(options.headers["Content-Length"], "4");
+      assert.equal(options.duplex, "half");
+      uploaded = await new Response(options.body).text();
+    }
+    return new Response(null, { status: 201 });
+  });
+  await dav.uploadStream({ ...actor, admin: false }, "archives/test.mid", new Response("midi").body, { bytes: 4 });
+  assert.equal(uploaded, "midi");
+});
 import { parseUpload } from "../apps/workspace/lib/upload-input.mjs";
 function form(options = {}) {
   const f = new FormData();

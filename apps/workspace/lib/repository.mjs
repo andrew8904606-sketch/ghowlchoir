@@ -1,9 +1,11 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { store } from "./store.mjs";
 import { AccessError } from "./policy.mjs";
+import { effectiveKeywords } from "./library-search.mjs";
 export function createRepository(s) {
+  const missingKey = (id, storageKey) => "missing/" + id + "/" + createHash("sha256").update(storageKey).digest("hex");
   const valid = (id) => {
-    if (!/^[a-zA-Z0-9-]{1,100}$/.test(id))
+    if (typeof id !== "string" || !/^[a-zA-Z0-9-]{1,100}$/.test(id))
       throw new AccessError("NOT_FOUND", 404);
     return id.toLowerCase();
   };
@@ -12,6 +14,10 @@ export function createRepository(s) {
       id = valid(id);
       const r = await s.get("resources/" + id);
       if (!r) return null;
+      if (r.storageKey && await s.get(missingKey(id, r.storageKey))) return null;
+      const edits = await Promise.all((await s.list("keyword-edits/" + id)).map(k => s.get(k)));
+      r.keywordItems = effectiveKeywords(r, edits.filter(Boolean));
+      r.keywords = r.keywordItems.map(w => w.value);
       const withdrawn = await s.get("withdrawals/" + id);
       if (withdrawn) return { ...r, status: "withdrawn" };
       if (r.sourceMissing) return { ...r, status: "source-missing", previewCurrent: false };
@@ -41,7 +47,13 @@ export function createRepository(s) {
         );
         rows.push(...batch.filter(Boolean));
       }
-      return rows.sort((a, b) => b.updated.localeCompare(a.updated));
+      const accesses = await Promise.all((await s.list("access")).map(async key => [key.slice("access/".length), await s.get(key)]));
+      const access = new Map(accesses);
+      return rows.sort((a, b) => {
+        const aAt = access.get(a.id)?.at > a.updated ? access.get(a.id).at : "";
+        const bAt = access.get(b.id)?.at > b.updated ? access.get(b.id).at : "";
+        return bAt.localeCompare(aAt) || b.updated.localeCompare(a.updated);
+      });
     },
     async reserve(r) {
       valid(r.id);
@@ -53,6 +65,47 @@ export function createRepository(s) {
         previewCurrent: false,
         uploadState: "pending",
       });
+    },
+    async replace(id, expectedKey, metadata) {
+      id = valid(id);
+      const current = await s.get("resources/" + id);
+      if (!current || current.storageKey !== expectedKey || await s.get("withdrawals/" + id))
+        throw new AccessError("FILE_CHANGED", 409);
+      // Manual keywords live in separate objects and are never rewritten by an upload.
+      await s.put("resources/" + id, { ...current, ...metadata, automaticKeywords: [], lastAccessedAt: null });
+    },
+    async editKeyword(id, edit) {
+      id = valid(id);
+      const resource = await this.get(id);
+      if (!resource || resource.status !== "published") throw new AccessError("NOT_FOUND", 404);
+      const wordId = valid(edit.id || randomUUID());
+      const key = "keyword-edits/" + id + "/" + wordId;
+      const previous = await s.get(key);
+      if ((previous?.revision || null) !== (edit.revision || null))
+        throw new AccessError("KEYWORD_CHANGED", 409);
+      const value = edit.value;
+      if (value !== null && (typeof value !== "string" || !value.trim() || value.length > 200))
+        throw new AccessError("INVALID_KEYWORD", 400);
+      if (value && resource.keywordItems.some(w => w.id !== wordId && w.value === value.trim()))
+        throw new AccessError("KEYWORD_EXISTS", 409);
+      const word = { id: wordId, value: value === null ? null : value.trim(), source: "manual", revision: randomUUID() };
+      await s.put(key, word);
+      return word;
+    },
+    async forgetMissing(id, expectedKey) {
+      // Only called after a confirmed upstream 404 for this exact original.
+      id = valid(id);
+      const current = await s.get("resources/" + id);
+      if (!current || current.storageKey !== expectedKey) throw new AccessError("FILE_CHANGED", 409);
+      // Bind removal to the missing original, so a late 404 can never remove a replacement.
+      // The encrypted tombstone is the logical deletion; no read-then-delete race on the index.
+      await s.put(missingKey(id, expectedKey), { at: new Date().toISOString() });
+    },
+    async recordAccess(id, at = new Date().toISOString()) {
+      await s.put("access/" + valid(id), { at });
+    },
+    async operation(id, state) {
+      await s.put("operations/" + valid(id), { ...state, updated: new Date().toISOString() });
     },
     async syncImported(id, metadata, actorId) {
       id = valid(id);

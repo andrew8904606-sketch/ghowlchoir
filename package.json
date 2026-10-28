@@ -7,6 +7,7 @@
     "build": "node scripts/run.mjs build",
     "test": "node --test tests/*.test.mjs",
     "test:browser":"node tests/browser-review.mjs",
+    "test:files":"node tests/library-http.mjs",
     "check": "node scripts/run.mjs check"
   },
   "devDependencies": {"@playwright/test": "1.58.2"}

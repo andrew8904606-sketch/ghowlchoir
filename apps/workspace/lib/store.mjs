@@ -5,7 +5,7 @@ import {
   randomBytes,
   randomUUID,
 } from "node:crypto";
-import { mkdir, readFile, writeFile, rename, readdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rename, readdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import { getStore } from "@edgeone/pages-blob";
 export function createStore(env = process.env) {
@@ -67,6 +67,13 @@ export function createStore(env = process.env) {
     );
   }
   return {
+    async delete(k) {
+      safe(k);
+      if (local) {
+        try { await unlink(path.join(dir, k + ".json")); }
+        catch (e) { if (e.code !== "ENOENT") throw e; }
+      } else await remote.delete(k);
+    },
     async get(k) {
       safe(k);
       let text;

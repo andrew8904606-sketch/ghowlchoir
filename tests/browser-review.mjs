@@ -181,107 +181,26 @@ try {
   assert.match(download.headers()["cache-control"], /no-store/);
   assert((await download.text()).includes("不是真实曲谱"));
   checks.push("score attachment download, no-store");
-  const ranged = await context.request.get(
-    base + "/api/resources/demo-plan/preview",
-    { headers: { Range: "bytes=0-4" } },
-  );
-  assert.equal(ranged.status(), 206);
-  assert.equal(await ranged.text(), "%PDF-");
-  assert.equal(
-    (
-      await context.request.get(base + "/api/resources/demo-plan/preview", {
-        headers: { Range: "bytes=99999999-" },
-      })
-    ).status(),
-    416,
-  );
-  checks.push("PDF range and invalid-range behavior");
-  await page.goto(base + "/library/demo-plan/preview", {
-    waitUntil: "networkidle",
-  });
-  await page.waitForFunction(() => {
-    const c = document.querySelector("canvas");
-    return c && c.width > 10;
-  });
-  await page.getByRole("button", { name: "下一页" }).waitFor();
-  await page.waitForFunction(
-    () => !document.querySelector('button[aria-label="下一页"]').disabled,
-  );
-  await page.getByRole("button", { name: "下一页" }).click();
-  await page.waitForFunction(() =>
-    document
-      .querySelector("canvas")
-      ?.getAttribute("aria-label")
-      ?.includes("第2页"),
-  );
-  await page.waitForFunction(
-    () => !document.querySelector('button[aria-label="下一页"]').disabled,
-  );
-  await page.screenshot({
-    path: ".qa/screenshots/pdf-desktop.png",
-    fullPage: true,
-  });
-  checks.push("onsite PDF render and page 2");
-  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal((await context.request.get(base + "/api/resources/demo-plan/preview")).status(), 403);
   await page.goto(base + "/library");
-  await page.waitForLoadState("networkidle");
-  assert(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth + 1,
-    ),
-  );
-  await page.screenshot({
-    path: ".qa/screenshots/workspace-mobile.png",
-    fullPage: true,
-  });
+  await page.getByRole("button", { name: /示例-音乐会筹备清单.pdf/ }).click();
+  await page.getByRole("button", { name: "新增检索关键词" }).click();
+  await page.getByLabel("关键词", { exact: true }).fill("人工测试线索");
+  await page.getByRole("button", { name: "确定", exact: true }).click();
+  await page.getByRole("button", { name: "修改关键词 人工测试线索", exact: true }).waitFor();
+  await page.getByLabel("搜索资料", { exact: true }).fill("人工测试线索");
+  await page.getByRole("button", { name: "搜索", exact: true }).click();
+  assert.equal(await page.locator(".library-row").count(), 1);
+  assert.equal(await page.locator('a[href$="/preview"]').count(), 0);
+  checks.push("all previews denied; inline keyword editing and keyword search");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  await page.screenshot({ path: ".qa/screenshots/workspace-mobile.png", fullPage: true });
   await page.goto(base + "/admin/resources");
-  await page.getByLabel("资料标题").fill("自动验收示例");
-  await page.getByLabel("资料说明").fill("虚构测试资料，用于核查登记与撤下。");
-  await page.getByRole("button", { name: "登记示例资料" }).click();
-  await page.waitForLoadState("networkidle");
-  await page.getByRole("heading", { name: "自动验收示例" }).waitFor();
-  const afterRegister = await (
-    await context.request.get(base + "/api/resources")
-  ).json();
-  const added = afterRegister.items.find((r) => r.title === "自动验收示例");
-  assert(added);
-  assert.equal(
-    (
-      await context.request.get(base + `/api/resources/${added.id}/preview`)
-    ).status(),
-    200,
-  );
-  const withdrawn = await context.request.delete(
-    base + "/api/admin/resources",
-    { headers: { Origin: base }, data: { id: added.id } },
-  );
-  assert.equal(withdrawn.status(), 200);
-  assert.equal(
-    (
-      await context.request.get(base + `/api/resources/${added.id}/download`)
-    ).status(),
-    404,
-  );
-  checks.push(
-    "resource registration and withdrawal enforced on direct file URL",
-  );
-  const invalidScore = await context.request.post(
-    base + "/api/admin/resources",
-    {
-      headers: { Origin: base },
-      data: {
-        title: "x",
-        summary: "x",
-        year: "2026",
-        version: "v1",
-        category: "score",
-        department: "all",
-        previewMode: "pdf",
-      },
-    },
-  );
-  assert.equal(invalidScore.status(), 400);
-  checks.push("admin cannot enable score preview");
+  await page.getByRole("heading", { name: "上传文件", exact: true }).waitFor();
+  assert.equal(await page.getByLabel("选择文件", { exact: true }).count(), 1);
+  assert.equal(await page.getByLabel("资料说明").count(), 0);
+  checks.push("independent minimal upload page, unchanged workspace navigation");
   const oldCookie = cookies
     .filter((c) => c.name === "choir-review")
     .map((c) => `${c.name}=${c.value}`)

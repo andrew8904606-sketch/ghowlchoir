@@ -22,6 +22,9 @@ export type Resource = {
   uploadState?: string;
   transferBlocked?: boolean;
   sourceMissing?: boolean;
+  keywords?: string[];
+  keywordItems?: { id: string; value: string; revision?: string; source?: string }[];
+  automaticKeywords?: { id: string; value: string }[];
 };
 export const samples: Resource[] = [
   {

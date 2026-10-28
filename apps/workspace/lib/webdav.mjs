@@ -45,7 +45,7 @@ export function createDav(env, fetcher = fetch) {
         ).toString("base64"),
     };
   }
-  async function request(actor, key, method, body, headers = {}) {
+  async function request(actor, key, method, body, headers = {}, signal) {
     const c = config(actor);
     const encoded = key ? safeStorageKey(key) : "";
     // Virtual prefix used only for registered pre-existing files under the dedicated root.
@@ -58,7 +58,8 @@ export function createDav(env, fetcher = fetch) {
         body,
         redirect: "error",
         cache: "no-store",
-        signal: AbortSignal.timeout(60000),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(115000)]) : AbortSignal.timeout(115000),
+        ...(body instanceof ReadableStream ? { duplex: "half" } : {}),
       });
     } catch (e) {
       throw new AccessError(e?.name === "TimeoutError" ? "STORAGE_TIMEOUT" : "STORAGE_UNAVAILABLE", 503);
@@ -71,6 +72,7 @@ export function createDav(env, fetcher = fetch) {
     throw new AccessError(
       r.status === 404
         ? "SOURCE_NOT_FOUND"
+        : r.status === 413 ? "PLATFORM_TRANSFER_LIMIT"
         : r.status === 429
           ? "STORAGE_RATE_LIMIT"
           : r.status === 401 || r.status === 403
@@ -85,6 +87,33 @@ export function createDav(env, fetcher = fetch) {
     );
   }
   return {
+    /** @param {object} actor @param {string} key @param {{signal?: AbortSignal, head?: boolean}} options */
+    async openDownload(actor, key, { signal, head = false } = {}) {
+      const r = await request(actor, key, head ? "HEAD" : "GET", undefined, {}, signal);
+      await ensure(r);
+      if (!head && !r.body) throw new AccessError("STORAGE_UNAVAILABLE", 503);
+      return r;
+    },
+    async uploadStream(actor, key, body, { bytes, signal } = {}) {
+      config(actor);
+      safeStorageKey(key);
+      if (key.startsWith("existing/")) throw new AccessError("ACCESS_DENIED", 403);
+      if (!body || !Number.isSafeInteger(bytes) || bytes <= 0) throw new AccessError("INVALID_INPUT", 400);
+      const parts = key.split("/");
+      for (let i = 1; i < parts.length; i++) {
+        const folder = await request(actor, parts.slice(0, i).join("/"), "MKCOL", undefined, {}, signal);
+        await ensure(folder, [405]); await folder.body?.cancel();
+      }
+      const r = await request(actor, key, "PUT", body, {
+        "Content-Type": "application/octet-stream", "Content-Length": String(bytes), "If-None-Match": "*",
+      }, signal);
+      await ensure(r); await r.body?.cancel();
+      return { etag: r.headers.get("etag") };
+    },
+    async remove(actor, key) {
+      const r = await request(actor, key, "DELETE");
+      await ensure(r, [404]); await r.body?.cancel();
+    },
     async listMetadata(actor, relative = "") {
       if (!actor?.admin) throw new AccessError("ACCESS_DENIED", 403);
       const r = await request(actor, relative ? "existing/" + relative : "", "PROPFIND",
@@ -102,6 +131,19 @@ export function createDav(env, fetcher = fetch) {
       await ensure(r);
       await r.body?.cancel();
       return true;
+    },
+    async confirmRoot(actor) {
+      const r = await request(actor, "", "PROPFIND", undefined, { Depth: "0" });
+      if (r.status === 404) {
+        await r.body?.cancel();
+        throw new AccessError("STORAGE_ROOT_NOT_FOUND", 503);
+      }
+      await ensure(r);
+      if (r.status !== 207) {
+        await r.body?.cancel();
+        throw new AccessError("STORAGE_UNAVAILABLE", 503);
+      }
+      await r.body?.cancel();
     },
     async read(actor, key) {
       if (!key) throw new AccessError("FILE_NOT_READY", 409);

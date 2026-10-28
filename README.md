@@ -31,7 +31,7 @@ npm run test:browser
 ## 文件位置
 
 - `apps/public-site/`：公开多页面官网、改写文案、演出与视频数据。
-- `apps/workspace/`：受控工作区、PDF预览、团干权限、Makers加密索引与坚果云适配。
+- `apps/workspace/`：受控工作区、文件搜索与上传下载、关键词维护、团干权限、Makers加密索引与坚果云适配。
 - `packages/design-tokens/`：共享品牌颜色。
 - `tests/`：权限与浏览器测试。
 - [本地审查指南](docs/LOCAL_REVIEW.md)：审查顺序、已实现与待接入事项。
@@ -45,4 +45,4 @@ npm run test:browser
 
 2026-10-20：用户已授权最终审查并提交至GitHub。云端工作区与坚果云真实联调仍需完成；推送代码不等于正式内部资料已可上线。
 
-最新后端托管与存储方案见 [Makers部署说明](docs/MAKERS_DEPLOYMENT.md)。已替换PostgreSQL运行依赖，传输上限调整为4MiB，真实云端联调仍待配置。
+当前文件基础功能与实测边界见 [实施记录](docs/FILE_LIBRARY_IMPLEMENTATION.md)。本批次关闭预览，新上传关键词为空；上传、基础搜索、人工关键词和原件下载已通过本地集成验证。真实云端传输与并发边界仍待核实，未部署本轮改动。

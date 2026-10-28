@@ -4,7 +4,14 @@ const notices = {
   INVALID_SCOPE: ["请重新选择访问范围", "可以选择本部门或全体有效团干。"],
   STORAGE_AUTH_FAILED: ["资料库连接需要更新", "坚果云未允许本次访问。请联系管理员检查线上应用密码与目录权限。"],
   STORAGE_NOT_CONFIGURED: ["资料库尚未接通", "请联系管理员完成坚果云连接配置后再试。"],
-  SOURCE_NOT_FOUND: ["原文件已移动或移除", "这份资料的网盘位置可能发生了变化，请联系管理员更新资料索引。"],
+  STORAGE_ROOT_NOT_FOUND: ["资料库目录需要核对", "坚果云中的专用目录暂时找不到，请联系管理员检查目录配置。资料记录已保留。"],
+  SOURCE_NOT_FOUND: ["原文件不存在", "无法下载这份原件，已移除失效记录。"],
+  MISSING_INDEX_CLEANUP_FAILED: ["原文件不存在", "无法下载这份原件，资料记录暂未移除，请稍后重试。"],
+  INVALID_KEYWORD: ["请检查关键词", "请输入不超过200个字的关键词。"],
+  KEYWORD_EXISTS: ["已有相同关键词", "请修改关键词，避免重复添加。"],
+  KEYWORD_CHANGED: ["关键词已更新", "其他成员修改了这条关键词，请刷新后再操作。"],
+  PLATFORM_TRANSFER_LIMIT: ["本次传输未完成", "文件超过当前服务允许的传输范围，请稍后联系管理员核实。"],
+  REVIEW_UPLOAD_UNAVAILABLE: ["请使用团干账号上传", "当前示例身份不保存原件。请完成存储配置并使用团干账号实测上传。"],
   STORAGE_RATE_LIMIT: ["资料库需要稍作休息", "坚果云访问次数暂时达到限制，请稍后再试，避免连续点击。"],
   RATE_LIMIT: ["操作有些频繁", "请稍等一分钟后再试。"],
   STORAGE_TIMEOUT: ["连接等待时间较长", "坚果云暂时未能响应。请稍后重试，上传操作请先检查是否已经归档。"],
@@ -29,5 +36,5 @@ export function fileFeedback(code, requestId) {
 export async function responseFeedback(response) {
   let data;
   try { data = await response.json(); } catch {}
-  return fileFeedback(data?.code || (response.status === 401 ? "LOGIN_REQUIRED" : "UNKNOWN"), data?.requestId);
+  return fileFeedback(data?.code || (response.status === 401 ? "LOGIN_REQUIRED" : response.status === 413 ? "PLATFORM_TRANSFER_LIMIT" : response.status === 504 ? "STORAGE_TIMEOUT" : "UNKNOWN"), data?.requestId);
 }

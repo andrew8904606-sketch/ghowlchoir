@@ -1,97 +1,94 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { requireOfficer } from "../../../../lib/session";
 import { sameOrigin, safeError, rateLimit } from "../../../../lib/http";
 import { AccessError } from "../../../../lib/policy.mjs";
-import {
-  createDav,
-  boundedBytes,
-  UPLOAD_LIMIT,
-} from "../../../../lib/webdav.mjs";
-import { parseUpload } from "../../../../lib/upload-input.mjs";
+import { createDav } from "../../../../lib/webdav.mjs";
 import { repository } from "../../../../lib/repository.mjs";
+import { resourcesFor, publicMetadata } from "../../../../lib/resources";
+import { validFilename } from "../../../../lib/library-search.mjs";
 export const runtime = "nodejs";
+export const maxDuration = 120;
+
 export async function POST(request: Request) {
-  let id: string | undefined;
+  const operationId = randomUUID();
+  let key: string | undefined, written = false, committed = false, reserved: string | undefined, targetId: string | undefined, previousKey: string | undefined;
+  let repo: ReturnType<typeof repository> | undefined;
+  let actor: Awaited<ReturnType<typeof requireOfficer>> | undefined;
   try {
     sameOrigin(request);
-    const actor = await requireOfficer(request.headers);
-    if (!actor.admin || actor.mode !== "live")
-      throw new AccessError("ACCESS_DENIED", 403);
-    rateLimit(`upload:${actor.id}`, 5);
-    const type = request.headers.get("content-type") || "";
-    if (!type.startsWith("multipart/form-data;"))
+    actor = await requireOfficer(request.headers);
+    if (actor.mode === "review") throw new AccessError("REVIEW_UPLOAD_UNAVAILABLE", 403);
+    rateLimit(`upload:${actor.id}`, 20);
+    const url = new URL(request.url);
+    const filename = url.searchParams.get("filename") || "";
+    const bytes = Number(url.searchParams.get("bytes"));
+    if (!validFilename(filename) || !Number.isSafeInteger(bytes) || bytes <= 0 || !request.body)
       throw new AccessError("INVALID_INPUT", 400);
-    if (Number(request.headers.get("content-length")) > UPLOAD_LIMIT + 64000)
-      throw new AccessError("FILE_TOO_LARGE", 413);
-    const bytes = await boundedBytes(request.body, UPLOAD_LIMIT + 64000);
-    let form: FormData;
-    try {
-      form = await new Response(new Uint8Array(bytes), {
-        headers: { "Content-Type": type },
-      }).formData();
-    } catch {
-      throw new AccessError("INVALID_INPUT", 400);
-    }
-    const {
-      filename,
-      ext,
-      title,
-      summary,
-      year,
-      version,
-      category,
-      department,
-      preview,
-      data,
-      isPdf,
-    } = await parseUpload(form, actor);
-    id = randomUUID();
-    const folder = (
-      { archive: "archives", handbook: "handbooks", score: "scores" } as Record<
-        string,
-        string
-      >
-    )[category]!;
-    const key = `${folder}/${id}.${ext}`;
-    // Reserve an independent, non-public index record before writing to the cloud.
-    await repository().reserve({
-      id,
-      title,
-      summary,
-      category,
-      department,
-      year,
-      version,
-      filename,
-      storageKey: key,
-      previewStorageKey: preview === "pdf" ? key : undefined,
-      previewMode: preview,
-      mime: isPdf ? "application/pdf" : "application/octet-stream",
-      bytes: data.length,
-      createdBy: actor.id,
-      sha256: createHash("sha256").update(data).digest("hex"),
-      updated: new Date().toISOString(),
+    const ext = filename.toLowerCase().match(/\.([a-z0-9]+)$/)?.[1];
+    if (!ext || !["pdf","png","jpg","jpeg","webp","gif","mscz","mscx","mp3","m4a","mid","midi","wav","doc","docx","xls","xlsx","ppt","pptx","txt","md","csv","zip"].includes(ext))
+      throw new AccessError("FILE_TYPE_NOT_ALLOWED", 415);
+    if (!filename.slice(0, -(ext.length + 1)).trim()) throw new AccessError("INVALID_INPUT", 400);
+    const existing = (await resourcesFor(actor)).find(r => r.filename === filename);
+    if (existing && (url.searchParams.get("overwrite") !== existing.id || url.searchParams.get("revision") !== existing.updated))
+      return Response.json({ code: "FILENAME_EXISTS", existing: publicMetadata(existing) }, { status: 409 });
+    if (!existing && url.searchParams.has("overwrite")) throw new AccessError("FILE_CHANGED", 409);
+    const id = existing?.id || randomUUID();
+    targetId = id;
+    previousKey = existing?.storageKey;
+    const metadata = {
+      filename, title: filename, summary: "", year: "", version: "", category: existing?.category || "archive",
+      department: existing?.department || "all", previewMode: "none", previewCurrent: false,
+      bytes, updated: new Date().toISOString(), keywords: [], automaticKeywords: [], mime: "application/octet-stream",
+      source: "website-upload", transferBlocked: false, sha256: null,
+    };
+    repo = repository();
+    key = `archives/${operationId}.${ext}`;
+    await repo.operation(operationId, { phase: "uploading", filename, storageKey: key, targetId: id });
+    if (!existing) { await repo.reserve({ id, ...metadata, storageKey: key }); reserved = id; }
+    let received = 0;
+    const counter = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        received += chunk.byteLength;
+        if (received > bytes) throw new AccessError("INVALID_INPUT", 400);
+        controller.enqueue(chunk);
+      },
+      flush() { if (received !== bytes) throw new AccessError("INCOMPLETE_UPLOAD", 400); },
     });
-    await createDav(process.env).upload(actor, key, data);
+    await createDav(process.env).uploadStream(actor, key, request.body.pipeThrough(counter), { bytes, signal: request.signal });
+    written = true;
     const current = await requireOfficer(request.headers);
-    if (
-      current.id !== actor.id ||
-      !current.admin ||
-      current.mode !== "live" ||
-      !["all", current.department].includes(department)
-    )
-      throw new AccessError("ACCESS_DENIED", 403);
-    await repository().publish(id, actor.id);
-    return Response.json(
-      { id },
-      { status: 201, headers: { "Cache-Control": "private, no-store" } },
-    );
-  } catch (e) {
-    if (id)
-      await repository()
-        .fail(id)
-        .catch(() => {});
-    // An uncertain cloud write is kept private for reconciliation, never automatically deleted.
-    return safeError(e);
+    if (current.id !== actor.id) throw new AccessError("ACCESS_DENIED", 403);
+    if (existing) await repo.replace(id, existing.storageKey, { ...metadata, storageKey: key });
+    else await repo.publish(id, actor.id);
+    committed = true;
+    let cleanupPending = false;
+    if (existing?.storageKey) {
+      try { await createDav(process.env).remove(actor, existing.storageKey); }
+      catch { cleanupPending = true; }
+    }
+    await repo.operation(operationId, { phase: cleanupPending ? "old-file-cleanup-pending" : "complete", filename, targetId: id, ...(cleanupPending ? { storageKey: existing?.storageKey } : {}) }).catch(() => {});
+    return Response.json({ id, cleanupPending }, { status: 201, headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    if (repo && !committed) {
+      let phase = written ? "cleanup-pending" : "result-unconfirmed";
+      let safeToClean = false;
+      if (written && key && targetId) {
+        try {
+          const latest = await repo.get(targetId);
+          if (latest?.status === "published" && latest.storageKey === key) {
+            await repo.operation(operationId, { phase: "commit-confirmed-cleanup-review", storageKey: key, targetId }).catch(() => {});
+            return Response.json({ id: targetId, cleanupPending: !!previousKey }, { status: 201 });
+          }
+          safeToClean = true;
+        } catch { phase = "result-unconfirmed"; }
+      }
+      if (safeToClean && key && actor) {
+        try { await createDav(process.env).remove(actor, key); phase = "failed-cleaned"; }
+        catch { /* Preserve the operation for reconciliation. */ }
+      }
+      if (reserved) await repo.fail(reserved).catch(() => {});
+      await repo.operation(operationId, { phase, storageKey: key, targetId: reserved }).catch(() => {});
+    }
+    return safeError(error);
   }
 }

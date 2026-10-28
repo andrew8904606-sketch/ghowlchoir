@@ -27,6 +27,7 @@ const config: NextConfig = {
           },
         ],
       },
+      { source: "/api/resources/:id/download", headers: [{ key: "X-Frame-Options", value: "SAMEORIGIN" }] },
     ];
   },
 };

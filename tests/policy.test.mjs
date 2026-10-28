@@ -35,7 +35,7 @@ test("all file actions require current officer status", () => {
   }
 });
 test("department and lifecycle restrictions apply before action", () => {
-  assert.equal(resourceAllowed(officer, resource, "preview"), true);
+  assert.equal(resourceAllowed(officer, resource, "preview"), false);
   assert.equal(
     resourceAllowed(officer, { ...resource, department: "media" }, "download"),
     false,

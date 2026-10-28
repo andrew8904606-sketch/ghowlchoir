@@ -19,7 +19,9 @@ export function middleware(request: NextRequest) {
     const response = NextResponse.next();
     response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
     response.headers.set("Cache-Control", "private, no-store");
-    response.headers.set("Content-Security-Policy", workspaceCsp);
+    // Attachment errors use a same-origin frame with their own nonce-bound CSP.
+    if (!/^\/api\/resources\/[^/]+\/download$/.test(pathname))
+      response.headers.set("Content-Security-Policy", workspaceCsp);
     return response;
   }
   if ((request.method === "GET" || request.method === "HEAD") && assets.has(pathname)) return NextResponse.next();

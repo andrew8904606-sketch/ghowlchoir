@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@edgeone/pages-blob": "^0.0.18",
-    "better-auth": "1.7.6",
+    "better-auth": "1.7.14",
     "next": "^16.4.2",
     "pdfjs-dist": "5.4.624",
     "react": "19.2.4",
