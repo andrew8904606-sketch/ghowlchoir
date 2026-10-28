@@ -1,3 +1,4 @@
+import { cosOrigin } from "./cos-public.mjs";
 export function siteForHost(host, env = process.env) {
   const value = (host || "").toLowerCase();
   if (value === "workspace.ghowlchoir.top" || value === "workspace.ghowlchoir.top:443") return "workspace";
@@ -12,5 +13,9 @@ export function publicPagePath(pathname) {
   if (pathname === "/index.html") return "/";
   return pathname.endsWith("/") || pathname.split("/").at(-1).includes(".") ? pathname : pathname + "/";
 }
-export const workspaceCsp = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; worker-src 'self' blob:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+export function workspacePolicy(env = process.env) {
+  const origin = cosOrigin(env), remote = origin ? ` ${origin}` : "";
+  return `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; worker-src 'self' blob:; connect-src 'self'${remote}; frame-src 'self'${remote}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`;
+}
+export const workspaceCsp = workspacePolicy();
 export const publicCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src https://player.bilibili.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";

@@ -1,5 +1,7 @@
 # 团工作区文件检索系统技术方案
 
+> 2026-10-28 选型调整：已在 Makers 部署日志中确认 7.17 MB PDF 上传触发 `RequestTooLarge`。用户已同意采用“Makers＋COS 原件直传和授权下载”；基础代码和隔离测试已完成，真实 COS 配置与部署验收待完成。新的方案、成本及验证步骤见 [对象存储直传方案](OBJECT_STORAGE_DIRECT_TRANSFER_PLAN.md)，配置见 [COS 接入指南](COS_SETUP.md)。下文关于“坚果云原件＋云函数转发”的内容保留为历史设计，不能当作当前新上传路径或已完成的真实大文件能力。
+
 版本：选型整理版 v1.3  
 日期：2026-10-26  
 需求基线：[文件管理需求 v1.7](FILE_MANAGEMENT_REQUIREMENTS.md)  

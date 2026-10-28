@@ -31,11 +31,11 @@ npm run test:browser
 ## 文件位置
 
 - `apps/public-site/`：公开多页面官网、改写文案、演出与视频数据。
-- `apps/workspace/`：受控工作区、文件搜索与上传下载、关键词维护、团干权限、Makers加密索引与坚果云适配。
+- `apps/workspace/`：受控工作区、文件搜索与上传下载、关键词维护、团干权限、Makers加密索引、COS原件直传与旧网盘适配。
 - `packages/design-tokens/`：共享品牌颜色。
 - `tests/`：权限与浏览器测试。
 - [本地审查指南](docs/LOCAL_REVIEW.md)：审查顺序、已实现与待接入事项。
-- [坚果云接入指南](docs/JIANGUOYUN_SETUP.md)：本地配置、上传下载、独立文件索引和真实联调。
+- [COS接入指南](docs/COS_SETUP.md)：当前原件直传、授权下载、私有桶和本地／Makers配置；[坚果云历史接入](docs/JIANGUOYUN_SETUP.md)保留供旧资料维护。
 - [接入与运行说明](docs/OPERATIONS.md)：真实账号、数据库、坚果云与上线门槛。
 - [重构规范书](WEBSITE_RECONSTRUCTION_SPEC.md)、[视觉设计规范](DESIGN_SYSTEM.md)。
 

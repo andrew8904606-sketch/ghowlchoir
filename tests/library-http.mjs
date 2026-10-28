@@ -7,16 +7,18 @@ import { chromium } from "@playwright/test";
 import { createStore } from "../apps/workspace/lib/store.mjs";
 import { createIdentity } from "../apps/workspace/lib/identity.mjs";
 import { createRepository } from "../apps/workspace/lib/repository.mjs";
+import { createCosFixture } from "./helpers/cos-fixture.mjs";
 const root = process.cwd(), base = "http://127.0.0.1:4184";
 await mkdir(".qa/screenshots", { recursive: true });
 const fixture = await mkdtemp(path.join(root, ".qa/library-http-"));
 const env = { ...process.env, NODE_ENV: "development", CHOIR_TEST_BUILD: "1", NEXT_TELEMETRY_DISABLED: "1",
   CHOIR_STORAGE: "local", CHOIR_LOCAL_DATA: path.join(fixture, "index"), LOCAL_REVIEW: "false",
   BETTER_AUTH_URL: base, BETTER_AUTH_SECRET: "local-integration-only-secret-01234567890123456789",
-  JIANGUOYUN_USER: "test@example.test", JIANGUOYUN_APP_PASSWORD: "fixture-password", JIANGUOYUN_ROOT: "fixture-root",
-  CHOIR_DAV_FIXTURE: path.join(fixture, "dav"), MAKERS_PROJECT_ID: "", MAKERS_API_TOKEN: "",
-  NODE_OPTIONS: `--import=${pathToFileURL(path.join(root, "tests/helpers/dav-fixture.mjs"))}` };
-await mkdir(env.CHOIR_DAV_FIXTURE, { recursive: true });
+  COS_BUCKET: "choir-fixture-1250000000", COS_REGION: "ap-guangzhou", COS_SECRET_ID: "fixture-id", COS_SECRET_KEY: "fixture-secret",
+  CHOIR_COS_FIXTURE: path.join(fixture, "cos"), MAKERS_PROJECT_ID: "", MAKERS_API_TOKEN: "",
+  NODE_OPTIONS: `--import=${pathToFileURL(path.join(root, "tests/helpers/cos-fixture.mjs"))}` };
+await mkdir(env.CHOIR_COS_FIXTURE, { recursive: true });
+const cosFetch = createCosFixture(env.CHOIR_COS_FIXTURE);
 const store = createStore(env), repo = createRepository(store), identity = createIdentity(store);
 const enrollment = await identity.provision({ email: "test@example.test", username: "librarytest", name: "资料测试团干", password: "Test-password-928!", department: "operations", validUntil: "2099-01-01", admin: true });
 const server = spawn(process.execPath, [path.join(root, "node_modules/next/dist/bin/next"), "dev", "--hostname", "127.0.0.1", "--port", "4184"], { cwd: path.join(root, "apps/workspace"), env, stdio: ["ignore", "pipe", "pipe"] });
@@ -28,7 +30,21 @@ try {
   assert(ready, logs.slice(-3000));
   browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : process.platform === "win32" ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : undefined) });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
-  const page = await context.newPage(), errors = [];
+  await context.route("https://choir-fixture-1250000000.cos.ap-guangzhou.myqcloud.com/**", async route => {
+    const request = route.request();
+    const response = await cosFetch(request.url(), { method: request.method(), headers: request.headers(), body: request.postDataBuffer() || undefined });
+    await route.fulfill({ status: response.status, headers: Object.fromEntries(response.headers), body: Buffer.from(await response.arrayBuffer()) });
+  });
+  async function authorizeAndSend(filename, bytes) {
+    const start = await context.request.post(base + "/api/admin/uploads", { headers: { Origin: base }, data: { filename, bytes: bytes.length } });
+    assert.equal(start.status(), 200);
+    const ticket = await start.json();
+    const put = await cosFetch(ticket.url, { method: "PUT", headers: ticket.headers, body: bytes });
+    assert.equal(put.status, 200);
+    return ticket;
+  }
+  const page = await context.newPage(), errors = [], uploadBodies = [];
+  page.on("request", request => { if (request.url().includes("/api/admin/uploads") && request.method() === "POST") uploadBodies.push(request.postDataBuffer()?.length || 0); });
   page.on("pageerror", e => errors.push(e.message));
   await page.goto(base + "/login");
   await page.getByLabel("账号或邮箱", { exact: true }).fill("librarytest"); await page.getByLabel("密码", { exact: true }).fill("Test-password-928!");
@@ -64,7 +80,7 @@ try {
   const replacement = Buffer.from("%PDF-1.7\nReplacement");
   await page.getByLabel("选择文件", { exact: true }).setInputFiles({ name: "Never Enough.pdf", mimeType: "application/pdf", buffer: replacement });
   await page.getByRole("button", { name: "上传", exact: true }).click(); await page.getByRole("button", { name: "覆盖原文件", exact: true }).waitFor();
-  assert.equal((await readFile(path.join(env.CHOIR_DAV_FIXTURE, "requests.jsonl"), "utf8")).split("\n").filter(s => s.includes('"PUT"')).length, 1);
+  assert.equal((await readFile(path.join(env.CHOIR_COS_FIXTURE, "requests.jsonl"), "utf8")).split("\n").filter(s => s.includes('"PUT"')).length, 1);
   await page.getByRole("button", { name: "覆盖原文件", exact: true }).click(); await page.getByText("上传完成", { exact: true }).waitFor();
   const overwritten = await repo.get(row.id); assert.deepEqual(overwritten.keywords, ["Never Enough"]); assert.notEqual(overwritten.storageKey, row.storageKey);
   assert.equal(overwritten.department, "private"); assert.deepEqual(overwritten.allowedUsers, [enrollment.id]);
@@ -73,30 +89,28 @@ try {
   const otherHeaders = { Cookie: `choir-session=${otherToken}`, Origin: base };
   assert.equal((await context.request.get(base + `/api/resources/${row.id}/download`, { headers: otherHeaders })).status(), 404);
   assert.equal((await context.request.patch(base + `/api/resources/${row.id}/keywords`, { headers: otherHeaders, data: { value: "blocked" } })).status(), 404);
-  await assert.rejects(readFile(path.join(env.CHOIR_DAV_FIXTURE, row.storageKey)));
-  // Real upload request and error rendering, against the controlled DAV fixture.
-  await writeFile(path.join(env.CHOIR_DAV_FIXTURE, "upload-error"), "507");
-  const failed = await context.request.post(base + "/api/admin/uploads?filename=失败.m4a&bytes=4", { headers: { Origin: base, "Content-Type": "application/octet-stream" }, data: Buffer.from("test") });
-  assert.equal(failed.status(), 503); assert.equal((await failed.json()).code, "STORAGE_FULL");
-  assert.equal((await repo.list()).filter(r => r.status === "published").length, 1);
-  await unlink(path.join(env.CHOIR_DAV_FIXTURE, "upload-error"));
-  // A genuine index-side write error must roll back the newly uploaded original.
+  // The old upload grant is still valid: cleanup is intentionally deferred.
+  assert(await readFile(path.join(env.CHOIR_COS_FIXTURE, row.storageKey)));
+  // The application API receives JSON only, never an original body.
+  assert(uploadBodies.length >= 4); assert(uploadBodies.every(bytes => bytes < 16384));
+  const rawBody = await context.request.post(base + "/api/admin/uploads", { headers: { Origin: base, "Content-Type": "application/octet-stream" }, data: Buffer.from("file") });
+  assert.equal(rawBody.status(), 400);
+  // Publication failure retains the pending operation and original until its grant expires.
+  const indexTicket = await authorizeAndSend("索引失败.mid", Buffer.from("midi"));
   const auditDirectory = path.join(env.CHOIR_LOCAL_DATA, "audit");
-  await rename(auditDirectory, auditDirectory + "-preserved");
-  await writeFile(auditDirectory, "controlled index write failure");
+  await rename(auditDirectory, auditDirectory + "-preserved"); await writeFile(auditDirectory, "controlled index write failure");
   try {
-    const indexFailure = await context.request.post(base + "/api/admin/uploads?filename=索引失败.mid&bytes=4", { headers: { Origin: base, "Content-Type": "application/octet-stream" }, data: Buffer.from("midi") });
+    const indexFailure = await context.request.post(base + "/api/admin/uploads", { headers: { Origin: base }, data: { uploadId: indexTicket.uploadId } });
     assert.equal(indexFailure.status(), 503);
-    const requests = (await readFile(path.join(env.CHOIR_DAV_FIXTURE, "requests.jsonl"), "utf8")).trim().split("\n").map(line => JSON.parse(line));
-    const upload = requests.filter(r => r.method === "PUT").at(-1);
-    assert(requests.some(r => r.method === "DELETE" && r.key === upload.key));
-    await assert.rejects(readFile(path.join(env.CHOIR_DAV_FIXTURE, upload.key)));
+    const pending = await store.get("operations/" + indexTicket.uploadId);
+    assert.equal(pending.phase, "result-unconfirmed"); assert(await readFile(path.join(env.CHOIR_COS_FIXTURE, pending.storageKey)));
+    assert.equal((await repo.get(pending.resourceId)).status, "draft");
   } finally { await unlink(auditDirectory); await rename(auditDirectory + "-preserved", auditDirectory); }
   await page.goto(base + "/library");
-  await writeFile(path.join(env.CHOIR_DAV_FIXTURE, "download-error"), "429");
+  await writeFile(path.join(env.CHOIR_COS_FIXTURE, "download-error"), "429");
   await page.getByRole("button", { name: "下载 ↓", exact: true }).click();
-  await page.getByRole("dialog").getByRole("heading", { name: "资料库需要稍作休息" }).waitFor(); await page.getByRole("button", { name: "知道了" }).click();
-  await unlink(path.join(env.CHOIR_DAV_FIXTURE, "download-error"));
+  await page.getByRole("dialog").getByRole("heading", { name: "原件存储访问频繁" }).waitFor(); await page.getByRole("button", { name: "知道了" }).click();
+  await unlink(path.join(env.CHOIR_COS_FIXTURE, "download-error"));
   assert.equal((await repo.get(row.id)).status, "published");
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
@@ -107,15 +121,15 @@ try {
   const csrf = await context.request.patch(base + `/api/resources/${row.id}/keywords`, { headers: { Origin: "https://evil.test" }, data: { value: "blocked" } }); assert.equal(csrf.status(), 403);
   assert.equal((await context.request.get(base + `/api/resources/${row.id}/preview`)).status(), 403);
   // Root misconfiguration and HEAD probes must never delete a valid index.
-  await writeFile(path.join(env.CHOIR_DAV_FIXTURE, "download-error"), "404");
-  await writeFile(path.join(env.CHOIR_DAV_FIXTURE, "root-error"), "404");
+  await writeFile(path.join(env.CHOIR_COS_FIXTURE, "download-error"), "404");
+  await writeFile(path.join(env.CHOIR_COS_FIXTURE, "root-error"), "404");
   const rootMissing = await context.request.get(base + `/api/resources/${row.id}/download`);
-  assert.equal((await rootMissing.json()).code, "STORAGE_ROOT_NOT_FOUND");
+  assert.equal((await rootMissing.json()).code, "COS_BUCKET_NOT_FOUND");
   assert.equal((await repo.get(row.id)).status, "published");
   assert.equal((await context.request.head(base + `/api/resources/${row.id}/download`)).status(), 404);
   assert.equal((await repo.get(row.id)).status, "published");
-  await unlink(path.join(env.CHOIR_DAV_FIXTURE, "download-error")); await unlink(path.join(env.CHOIR_DAV_FIXTURE, "root-error"));
-  await unlink(path.join(env.CHOIR_DAV_FIXTURE, overwritten.storageKey));
+  await unlink(path.join(env.CHOIR_COS_FIXTURE, "download-error")); await unlink(path.join(env.CHOIR_COS_FIXTURE, "root-error"));
+  await unlink(path.join(env.CHOIR_COS_FIXTURE, overwritten.storageKey));
   await page.getByRole("button", { name: "下载 ↓", exact: true }).click(); await page.getByRole("dialog").getByRole("heading", { name: "原文件不存在", exact: true }).waitFor();
   assert.equal(await repo.get(row.id), null);
   await page.getByRole("button", { name: "知道了", exact: true }).click();
@@ -125,6 +139,6 @@ try {
   const token = await identity.login("librarytest", "Test-password-928!"); await identity.revoke("test@example.test");
   assert.equal((await context.request.get(base + "/api/resources", { headers: { Cookie: `choir-session=${token}` } })).status(), 403);
   assert.deepEqual(errors, []);
-  console.log("PASS: real local HTTP + browser upload (8 MiB), empty keywords, keyword add/edit/delete/persistence, filename-first search, deduplication, native original download and byte equality, conflict before PUT, overwrite, safe upload failure, index failure rolls back original, upstream error popup, 360/768/1440 layout, CSRF, preview denied, missing-original cleanup, logout and officer revocation. WebDAV and persistence are local fixtures; no real cloud writes.");
+  console.log("PASS: local HTTP + browser COS direct upload (8 MiB), JSON-only Makers requests, signed native attachment redirect and byte equality, empty keywords, keyword add/edit/delete, search, conflict before PUT, overwrite/manual-scope preservation, pending commit safety, upstream error popup, responsive layout, CSRF, preview denied, missing-original cleanup, logout/revocation. COS and persistence are isolated fixtures; no real cloud writes.");
 } catch (error) { console.error(logs.slice(-5000)); throw error; }
 finally { await browser?.close(); server.kill("SIGTERM"); server.stdout.destroy(); server.stderr.destroy(); server.unref(); }

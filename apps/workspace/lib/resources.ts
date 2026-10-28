@@ -14,6 +14,10 @@ export type Resource = {
   previewCurrent: boolean;
   filename: string;
   storageKey?: string;
+  storageProvider?: string;
+  storageBucket?: string;
+  storageRegion?: string;
+  uploadGrantExpiresAt?: number;
   previewStorageKey?: string;
   mime: string;
   bytes: number;
@@ -95,7 +99,7 @@ export async function getResource(actor: Actor, id: string): Promise<Resource> {
   return r;
 }
 export function publicMetadata(r: Resource) {
-  const { storageKey, previewStorageKey, ...safe } = r;
+  const { storageKey, previewStorageKey, storageProvider, storageBucket, storageRegion, uploadGrantExpiresAt, ...safe } = r;
   return safe;
 }
 const local = globalThis as unknown as {

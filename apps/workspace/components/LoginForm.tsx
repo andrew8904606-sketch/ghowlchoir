@@ -86,7 +86,7 @@ export default function LoginForm({ review }: { review: boolean }) {
         <div className="review-entry">
           <b>本地审查模式</b>
           <p>
-            仅含示例资料，不连接坚果云。
+            仅含示例资料，不连接正式文件存储。
             <br />
             这个入口不会在生产环境出现。
           </p>

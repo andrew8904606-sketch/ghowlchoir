@@ -3,6 +3,7 @@ import { requireOfficer } from "../../../../../lib/session";
 import { getResource } from "../../../../../lib/resources";
 import { fileBytes } from "../../../../../lib/files";
 import { createDav } from "../../../../../lib/webdav.mjs";
+import { createCos } from "../../../../../lib/cos.mjs";
 import { AccessError } from "../../../../../lib/policy.mjs";
 import { safeError, rateLimit } from "../../../../../lib/http";
 import { repository } from "../../../../../lib/repository.mjs";
@@ -10,24 +11,37 @@ export const runtime = "nodejs";
 export const maxDuration = 120;
 
 async function handle(request: Request, { params }: { params: Promise<{ id: string; action: string }> }) {
-  const ticket = new URL(request.url).searchParams.get("delivery");
-  const native = request.method === "GET" && !!ticket && /^[a-f0-9-]{36}$/.test(ticket);
+  const search = new URL(request.url).searchParams;
+  const ticket = search.get("delivery"), authorization = search.get("authorize") === "1";
+  const native = !authorization && request.method === "GET" && !!ticket && /^[a-f0-9-]{36}$/.test(ticket);
   let original: Response | undefined;
+  let objectStore: ReturnType<typeof createCos> | undefined;
+  let cosOriginal: { bytes: number; etag: string } | undefined;
   try {
     const actor = await requireOfficer(request.headers);
     rateLimit(`file:${actor.id}`, 120);
     const { id, action } = await params;
     if (action !== "download") throw new AccessError("ACCESS_DENIED", 403);
     const resource = await getResource(actor, id);
+    if (authorization && resource.storageProvider !== "cos") {
+      // Samples and unmigrated originals keep their existing native path; no extra original read.
+      return Response.json({ url: `/api/resources/${encodeURIComponent(id)}/download${ticket && /^[a-f0-9-]{36}$/.test(ticket) ? `?delivery=${ticket}` : ""}` }, { headers: { "Cache-Control": "private, no-store" } });
+    }
     if (actor.mode === "review") {
       original = new Response(new Uint8Array(await fileBytes(actor, resource, "download")));
     } else {
       try {
-        original = await createDav(process.env).openDownload(actor, resource.storageKey!, { signal: request.signal, head: request.method === "HEAD" });
+        if (resource.storageProvider === "cos") {
+          objectStore = createCos();
+          cosOriginal = await objectStore.head(actor, resource);
+        } else {
+          original = await createDav(process.env).openDownload(actor, resource.storageKey!, { signal: request.signal, head: request.method === "HEAD" });
+        }
       } catch (error) {
         if ((error as { code?: string }).code === "SOURCE_NOT_FOUND" && request.method === "GET") {
           // A broken or renamed root is not evidence that every original has vanished.
-          await createDav(process.env).confirmRoot(actor);
+          if (objectStore) await objectStore.confirmBucket(actor);
+          else await createDav(process.env).confirmRoot(actor);
           const current = await requireOfficer(request.headers);
           await getResource(current, id);
           try { await repository().forgetMissing(id, resource.storageKey); }
@@ -43,6 +57,16 @@ async function handle(request: Request, { params }: { params: Promise<{ id: stri
     const current = await requireOfficer(request.headers);
     const latest = await getResource(current, id);
     if (latest.storageKey !== resource.storageKey || latest.updated !== resource.updated) throw new AccessError("FILE_CHANGED", 409);
+    if (objectStore && cosOriginal) {
+      if (request.method === "HEAD") return new Response(null, { headers: {
+        "Content-Length": String(cosOriginal.bytes), "Content-Type": "application/octet-stream", "Cache-Control": "private, no-store",
+      } });
+      const location = await objectStore.downloadUrl(current, latest);
+      await repository().recordAccess(id).catch(() => {});
+      if (authorization) return Response.json({ url: location }, { headers: { "Cache-Control": "private, no-store" } });
+      // Only the short redirect passes through Makers; COS serves the original attachment.
+      return new Response(null, { status: 302, headers: { Location: location, "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" } });
+    }
     const filename = encodeURIComponent(resource.filename).replace(/['()*]/g, c => "%" + c.charCodeAt(0).toString(16).toUpperCase());
     const headers = new Headers({
       "Content-Type": "application/octet-stream",
@@ -50,13 +74,13 @@ async function handle(request: Request, { params }: { params: Promise<{ id: stri
       "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox", "X-Frame-Options": "SAMEORIGIN",
     });
-    const length = original.headers.get("content-length");
+    const length = original!.headers.get("content-length");
     if (length && /^\d+$/.test(length)) headers.set("Content-Length", length);
     if (actor.mode === "live" && request.method === "GET")
       await repository().recordAccess(id).catch(() => {});
-    if (request.method === "HEAD") { await original.body?.cancel(); return new Response(null, { headers }); }
+    if (request.method === "HEAD") { await original!.body?.cancel(); return new Response(null, { headers }); }
     // Returning the upstream stream applies backpressure without buffering an entire file.
-    return new Response(original.body, { headers });
+    return new Response(original!.body, { headers });
   } catch (error) {
     await original?.body?.cancel().catch(() => {});
     const response = safeError(error);

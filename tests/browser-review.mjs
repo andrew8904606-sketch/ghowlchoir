@@ -138,7 +138,7 @@ try {
   await page.waitForLoadState("networkidle");
   assert(
     await page
-      .getByText("本地审查模式 · 仅示例资料 · 不连接坚果云")
+      .getByText("本地审查模式 · 仅示例资料 · 不连接正式文件存储")
       .isVisible(),
   );
   await page.screenshot({

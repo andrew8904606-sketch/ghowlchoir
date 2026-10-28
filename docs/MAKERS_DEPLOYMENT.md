@@ -1,5 +1,7 @@
 # Makers 部署与存储适配
 
+> 2026-10-28：新上传和下载已改为 COS 直传／授权交付；Makers Blob 继续保存现有账号和索引。真实 COS 配置步骤以 [COS 接入指南](COS_SETUP.md) 为准，当前尚未完成真实 COS 或 Makers 部署验收。下文坚果云相关说明仅用于旧资料维护与历史记录。
+
 本文件替代此前的两个Makers项目方案及PostgreSQL/SQLite方案。2026-10-20：整合为单个Next.js部署，官网源文件仍用Astro生成静态页面；尚未使用真实Makers或坚果云凭证做读写验证。
 
 2026-10-27：现有工作区结构保留，基础文件功能已改为独立上传、文件名／人工关键词搜索、气泡编辑与原件下载；不预览，不运行Agent。当前实现及本地验证见[实施记录](FILE_LIBRARY_IMPLEMENTATION.md)，本轮尚未部署。本文历史上线配置不得视为本轮云端联调结论。
@@ -41,9 +43,14 @@ Next构建完成后会运行expose-dependencies.mjs，将仓库根目录安装�
 | PUBLIC_SITE_URL | 公开官网HTTPS地址 |
 | PUBLIC_WORKSPACE_URL | https://workspace.ghowlchoir.top |
 | LOCAL_REVIEW | false |
-| JIANGUOYUN_USER | 坚果云邮箱 |
-| JIANGUOYUN_APP_PASSWORD | 独立第三方应用密码 |
-| JIANGUOYUN_ROOT | 已存在的专用文件夹，相对于 /dav/ |
+| COS_BUCKET | 专用私有桶的完整名称，含APPID后缀 |
+| COS_REGION | 该桶的地域，如ap-guangzhou |
+| COS_SECRET_ID | 受限服务端子用户的SecretId |
+| COS_SECRET_KEY | 对应SecretKey，仅服务端保存 |
+| COS_UPLOAD_TTL_SECONDS | 1800，真实大小和弱网实测后调整 |
+| COS_DOWNLOAD_TTL_SECONDS | 1800，真实大小和弱网实测后调整 |
+
+原有JIANGUOYUN_USER、JIANGUOYUN_APP_PASSWORD、JIANGUOYUN_ROOT仅在仍需读取或核对旧资料时保留。不要将COS原件权限开为公开；桶版本控制必须从未开启；跨域和最小权限清单见COS接入指南。
 
 Makers函数内使用官方SDK自动身份，不需要把API Token放入前端。若在本地脚本中管理正式账号，需要在私有 `.env.local` 额外设置 `MAKERS_PROJECT_ID` 和 `MAKERS_API_TOKEN`，`CHOIR_STORAGE=makers`，并使用与部署一致的加密密钥。不要向聊天或Git提交这些值。
 
@@ -57,7 +64,7 @@ Makers函数内使用官方SDK自动身份，不需要把API Token放入前端�
 
 ## 独立索引与权限
 
-Blob保存的是加密JSON记录，而不是SQL数据库。文件原件仍在坚果云，浏览器不会收到网盘凭证或实际存储路径。
+Blob保存的是加密JSON记录，而不是SQL数据库。新文件原件保存到COS私有桶；浏览器收到仅针对单对象、限时有效的上传／下载地址，不收到永久SecretKey。签名地址不存入索引或普通日志。
 
 - resources：每份资料的独立元数据，随机ID；覆盖上传切换至新的原件路径。
 - keyword-edits：按资料与关键词标识独立保存人工修改和删除标记，未来自动特征不得覆盖。
@@ -76,9 +83,9 @@ Blob保存的是加密JSON记录，而不是SQL数据库。文件原件仍在坚
 
 ## 文件大小
 
-历史平台文档注明云函数请求／响应体6MB。本批次代码取消旧的4MiB应用上限，上传使用原始请求体转发，下载直接返回原件流，由浏览器原生附件下载接收；不进行PDF预览。该修改不绕过平台限制，也没有将网盘凭证交给浏览器。
+Makers已实测拒绝7.17MB的旧转发上传，日志为RequestTooLarge；官方云函数请求／响应正文上限为6MB。新路径中，原件从浏览器直传COS，下载也从COS直接交付；Makers只接收受限小JSON并处理索引与授权。
 
-本地8MiB上传、下载及字节一致性已验证。Makers是否缓冲、是否拒绝较大请求／响应、流式传输的准确超时语义尚未部署验证，不能据此承诺云端支持任意大文件。不要为了迁就未验证路径添加用户未要求的业务大小上限。
+当前普通PUT接口按COS单次接口能力检查文件大小，不自行增加4MiB或6MB业务上限。文件传输仍受签名有效期、COS接口和网络约束；隔离8MiB测试不证明真实云端所有大小和弱网均可用。未提供预览、分片或断点续传。
 
 ## 本地运行与账号开通
 
@@ -101,8 +108,8 @@ node scripts/officer.mjs create 团干邮箱 operations 2027-09-01T00:00:00+08:0
 1. 确认唯一Makers项目中官网和工作区域名分流，核对环境变量。
 2. 用本地脚本连接该项目Blob，开通一个真实管理员；不要把本地测试账号复制成正式账号。
 3. 验证云端邮箱密码登录、退出及跨实例撤销；检查Cookie和私有响应不缓存。
-4. 通过“检查坚果云连接”探测专用目录，再上传一个不涉密的小PDF。
-5. 核对Blob索引、坚果云原件、站内PDF翻页、下载、曲谱预览拒绝及撤下后的旧链接拒绝。
+4. 核对COS私有桶、版本控制、受限密钥和CORS，再上传不涉密小PDF及原来失败的7.17MB文件。
+5. 核对Blob索引、COS原件、原生附件下载、空关键词、人工编辑和权限；预览继续禁用。
 6. 检查临界大小文件、上游超时、异常记录和实际流量扣量。
 
 账号、索引、审计与会话不是自动备份。应备份Blob记录及加密密钥；只备份坚果云不足以恢复权限。追加记录会持续增长；需根据使用情况安排保留/清理方案，尤其是会话、登录尝试和审计记录。本版不自动删除审计或撤销标记。

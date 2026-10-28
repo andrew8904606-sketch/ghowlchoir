@@ -224,7 +224,7 @@ export default async function Workspace({
         </header>
         {review && (
           <div className="review-banner">
-            本地审查模式 · 仅示例资料 · 不连接坚果云
+            本地审查模式 · 仅示例资料 · 不连接正式文件存储
           </div>
         )}
         <main id="main" className="workspace-main">

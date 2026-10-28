@@ -2,14 +2,18 @@ import { AccessError } from "./policy.mjs";
 import { randomUUID } from "node:crypto";
 export function safeError(error: unknown) {
   const e = error as { status?: number; code?: string };
+  const code = e.code || "SERVICE_UNAVAILABLE";
+  const status = e.status || 503;
+  const requestId = randomUUID();
+  if (status >= 500) console.error(JSON.stringify({ event: "workspace-request-failed", code, requestId }));
   return Response.json(
     {
-      code: e.code || "SERVICE_UNAVAILABLE",
-      message: messages[e.code || ""] || "服务暂时不可用，请稍后重试。",
-      requestId: randomUUID(),
+      code,
+      message: messages[code] || "服务暂时不可用，请稍后重试。",
+      requestId,
     },
     {
-      status: e.status || 503,
+      status,
       headers: { "Cache-Control": "private, no-store" },
     },
   );
@@ -18,7 +22,7 @@ const messages: Record<string, string> = {
   LOGIN_FAILED: "账号、邮箱或密码不正确，或账号已失效。",
   INVALID_INPUT: "请核对资料信息和文件。",
   INVALID_PDF: "预览需要有效的PDF文件（最大4MB）。",
-  FILE_TOO_LARGE: "文件为空或超过大小限制，上传文件请控制在4MB以内。",
+  FILE_TOO_LARGE: "文件超过当前操作允许的大小，请核对传输方式。",
   FILE_TYPE_NOT_ALLOWED: "暂不支持这种文件格式。",
   INVALID_SCOPE: "请选择本部门或全体团干的访问范围。",
   SCORE_PREVIEW_FORBIDDEN: "曲谱只允许下载。",
@@ -42,12 +46,44 @@ const messages: Record<string, string> = {
   NOT_FOUND: "未找到可访问的资料。",
   ACCESS_DENIED: "此操作不在你的权限范围内。",
   STORAGE_NOT_CONFIGURED: "资料库尚未接入。",
+  CREDENTIAL_ERROR: "暂时无法取得索引存储的访问授权，请稍后重试；若持续失败，请核对Makers连接配置。",
+  COS_NOT_CONFIGURED: "原件存储尚未接通，请联系管理员完成COS配置。",
+  COS_LOCATION_MISMATCH: "原件所在存储桶与当前配置不一致，资料记录已保留，请联系管理员核对。",
+  COS_CONFIG_UNSAFE: "原件存储配置需要核对，请使用私有且未开启版本控制的专用存储桶。",
+  COS_BUCKET_NOT_FOUND: "原件存储桶不存在，请联系管理员核对配置。资料记录已保留。",
+  COS_AUTH_FAILED: "原件存储未允许本次访问，请联系管理员核对凭证、权限及服务状态。",
+  COS_RATE_LIMIT: "原件存储访问频繁，请稍后再试。",
+  COS_TIMEOUT: "原件存储连接超时，请稍后核对结果再重试。",
+  COS_UNAVAILABLE: "原件存储暂时不可用，请稍后重试。",
+  COS_FILE_TOO_LARGE: "文件超过当前直传接口支持的大小。",
+  COS_OBJECT_SIZE_MISMATCH: "文件大小与上传登记不一致，请重新选择文件上传。",
+  UPLOAD_EXPIRED: "本次上传授权已过期，请核对资料列表后重新上传。",
+  UPLOAD_NOT_RECEIVED: "原件尚未上传完成，请检查网络后重新上传。",
   STORAGE_ROOT_NOT_FOUND: "文件存储目录不存在，请核对坚果云目录配置。资料记录已保留。",
   FILE_NOT_READY: "资料尚未准备完成。",
   SESSION_IDLE: "会话已过期，请重新登录。",
   STORAGE_UNAVAILABLE: "文件服务暂时不可用。",
   RATE_LIMIT: "操作过于频繁，请稍后重试。",
 };
+export async function smallJson(request: Request) {
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json") || !request.body) throw new AccessError("INVALID_INPUT", 400);
+  const reader = request.body.getReader(), chunks: Uint8Array[] = [];
+  let bytes = 0;
+  try {
+    while (true) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      bytes += chunk.value.byteLength;
+      if (bytes > 16384) { await reader.cancel(); throw new AccessError("INVALID_INPUT", 400); }
+      chunks.push(chunk.value);
+    }
+  } finally { reader.releaseLock(); }
+  try {
+    const data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error();
+    return data;
+  } catch { throw new AccessError("INVALID_INPUT", 400); }
+}
 export function sameOrigin(request: Request) {
   const origin = request.headers.get("origin");
   const expected =

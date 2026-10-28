@@ -11,6 +11,7 @@ const config: NextConfig = {
     "/*": ["./.local/**", "./.env*", "./.next-test/**", "./fixtures/**"],
   },
   poweredByHeader: false,
+  serverExternalPackages: ["cos-nodejs-sdk-v5", "qcloud-cos-sts"],
   devIndicators: false,
   async headers() {
     return [
