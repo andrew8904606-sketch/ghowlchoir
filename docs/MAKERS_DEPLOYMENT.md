@@ -1,6 +1,6 @@
 # Makers 部署与存储适配
 
-> 2026-10-28：新上传和下载已改为 COS 直传／授权交付；Makers Blob 继续保存现有账号和索引。真实 COS 配置步骤以 [COS 接入指南](COS_SETUP.md) 为准，当前尚未完成真实 COS 或 Makers 部署验收。下文坚果云相关说明仅用于旧资料维护与历史记录。
+> 2026-10-28：新上传和下载已改为 COS 直传／授权交付；Makers Blob 继续保存现有账号和索引。真实 COS 配置步骤以 [COS 接入指南](COS_SETUP.md) 为准，本地连接真实 COS 的完整网页验收已通过；Makers 部署验收继续进行。下文坚果云相关说明仅用于旧资料维护与历史记录。
 
 本文件替代此前的两个Makers项目方案及PostgreSQL/SQLite方案。2026-10-20：整合为单个Next.js部署，官网源文件仍用Astro生成静态页面；尚未使用真实Makers或坚果云凭证做读写验证。
 
@@ -59,6 +59,8 @@ Makers函数内使用官方SDK自动身份，不需要把API Token放入前端�
 ### 登录失败时核对存储空间
 
 本地开通正式账号与线上项目必须使用相同的MAKERS_STORE_NAME、项目ID和加密密钥。命名空间不是必须固定为示例值；如果账号建在自定义命名空间，线上也必须填写该名称。2026-10-21联调发现本地使用ghowlchoir而线上使用choir-private-v1，导致线上读取空账号库并返回LOGIN_FAILED；已将线上命名空间统一为ghowlchoir。后续不要直接覆盖成示例默认值。
+
+COS_BUCKET 和 COS_REGION 需同时对构建环境可见：构建时将仅包含公开桶域名的工作区 CSP 固化到 Edge middleware，避免依赖云函数的运行时环境。不要把 SecretId 或 SecretKey 放进 next.config 的 env 字段。更换桶或地域后必须重新构建。
 
 修改环境变量后必须创建新部署，现有部署不会自动切换配置。若本地云端验证成功但线上仍失败，先核对生产部署时间与配置，不要重复创建账号或更换密码。
 
@@ -122,3 +124,9 @@ node scripts/officer.mjs create 团干邮箱 operations 2027-09-01T00:00:00+08:0
 - https://pages.edgeone.ai/document/framework-nextjs
 - https://pages.edgeone.ai/document/edgeone-json
 - https://help.jianguoyun.com/?p=2064
+
+## 2026-10-28 线上直传被 CSP 拦截
+
+线上读取 `/login` 和 `/admin/resources` 的响应头，确认策略仅包含 `connect-src 'self'; frame-src 'self'`，没有配置桶域名；同一时刻 COS 对正式工作区域名的 PUT 预检返回 200。因此原件直传会被网页 CSP 拦截，完成核验随后返回未收到原件，页面显示“原件上传未确认完成”。这与最初缺少 COS 配置的错误不同。
+
+修复为在 Next 配置中生成完整公开 CSP，通过构建时常量传给 Edge middleware。只嵌入精确的 COS HTTPS 域名和已有策略，不嵌入凭证，不开放所有 HTTPS 地址或所有桶。新增 `npm run test:csp`：生产构建后启动临时生产服务，清空运行时 COS 配置，检查登录页、上传页的响应策略仍与构建白名单一致，并确认宣传区策略不受影响。部署后仍须重新检查线上响应头并实际上传。

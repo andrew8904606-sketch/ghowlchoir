@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import generated from "./.generated/public-site.json";
-import { siteForHost, publicPagePath, workspaceCsp, publicCsp } from "./lib/site-routing.mjs";
+import { siteForHost, publicPagePath, workspacePolicy, publicCsp } from "./lib/site-routing.mjs";
 
 const pages: Record<string, string> = generated.pages;
 const assets = new Set(generated.assets);
+const workspaceCsp = process.env.CHOIR_WORKSPACE_CSP || workspacePolicy({ NODE_ENV: "production" });
 // EdgeOne executes framework middleware in its Edge runtime.
 // Keep middleware.ts until its adapter supports the Node-only proxy convention.
 export function middleware(request: NextRequest) {

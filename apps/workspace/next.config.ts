@@ -1,5 +1,9 @@
 import type { NextConfig } from "next";
+import { workspacePolicy } from "./lib/site-routing.mjs";
 const config: NextConfig = {
+  // Only the public policy is embedded. Edge middleware cannot rely on the
+  // Node function's runtime environment to discover the permitted COS host.
+  env: { CHOIR_WORKSPACE_CSP: workspacePolicy() },
   // Keep Astro's public URLs; host routing owns canonical redirects.
   skipTrailingSlashRedirect: true,
   distDir:
