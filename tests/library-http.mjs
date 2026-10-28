@@ -80,7 +80,7 @@ try {
   const replacement = Buffer.from("%PDF-1.7\nReplacement");
   await page.getByLabel("选择文件", { exact: true }).setInputFiles({ name: "Never Enough.pdf", mimeType: "application/pdf", buffer: replacement });
   await page.getByRole("button", { name: "上传", exact: true }).click(); await page.getByRole("button", { name: "覆盖原文件", exact: true }).waitFor();
-  assert.equal((await readFile(path.join(env.CHOIR_COS_FIXTURE, "requests.jsonl"), "utf8")).split("\n").filter(s => s.includes('"PUT"')).length, 1);
+  assert.equal((await readFile(path.join(env.CHOIR_COS_FIXTURE, "requests.jsonl"), "utf8")).split("\n").filter(s => s.includes('"PUT"') && s.includes('archives/incoming/')).length, 1);
   await page.getByRole("button", { name: "覆盖原文件", exact: true }).click(); await page.getByText("上传完成", { exact: true }).waitFor();
   const overwritten = await repo.get(row.id); assert.deepEqual(overwritten.keywords, ["Never Enough"]); assert.notEqual(overwritten.storageKey, row.storageKey);
   assert.equal(overwritten.department, "private"); assert.deepEqual(overwritten.allowedUsers, [enrollment.id]);
@@ -89,8 +89,8 @@ try {
   const otherHeaders = { Cookie: `choir-session=${otherToken}`, Origin: base };
   assert.equal((await context.request.get(base + `/api/resources/${row.id}/download`, { headers: otherHeaders })).status(), 404);
   assert.equal((await context.request.patch(base + `/api/resources/${row.id}/keywords`, { headers: otherHeaders, data: { value: "blocked" } })).status(), 404);
-  // The old upload grant is still valid: cleanup is intentionally deferred.
-  assert(await readFile(path.join(env.CHOIR_COS_FIXTURE, row.storageKey)));
+  // Published originals never receive browser PUT grants, so old copies can be removed immediately.
+  await assert.rejects(readFile(path.join(env.CHOIR_COS_FIXTURE, row.storageKey)), {code:'ENOENT'});
   // The application API receives JSON only, never an original body.
   assert(uploadBodies.length >= 4); assert(uploadBodies.every(bytes => bytes < 16384));
   const rawBody = await context.request.post(base + "/api/admin/uploads", { headers: { Origin: base, "Content-Type": "application/octet-stream" }, data: Buffer.from("file") });
@@ -112,11 +112,39 @@ try {
   await page.getByRole("dialog").getByRole("heading", { name: "原件存储访问频繁" }).waitFor(); await page.getByRole("button", { name: "知道了" }).click();
   await unlink(path.join(env.CHOIR_COS_FIXTURE, "download-error"));
   assert.equal((await repo.get(row.id)).status, "published");
+  // Deletion confirmation, upstream failure recovery, CSRF and final source removal.
+  const deleteTicket=await authorizeAndSend('删除测试.pdf',Buffer.from('%PDF-1.7\nDelete fixture'));
+  const completed=await context.request.post(base+'/api/admin/uploads',{headers:{Origin:base},data:{uploadId:deleteTicket.uploadId}});
+  assert.equal(completed.status(),201);const deletedId=(await completed.json()).id,deleteRow=await repo.get(deletedId);
+  assert.equal((await context.request.delete(base+'/api/admin/resources',{headers:{Origin:'https://evil.test'},data:{id:deletedId,revision:deleteRow.updated}})).status(),403);
+  assert.equal((await context.request.delete(base+'/api/admin/resources',{headers:otherHeaders,data:{id:row.id,revision:overwritten.updated}})).status(),404);
+  await page.goto(base+'/library');
+  await page.getByRole('button',{name:'删除文件 删除测试.pdf',exact:true}).click();
+  await page.screenshot({path:'.qa/screenshots/file-delete-confirmation.png'});
+  await page.getByRole('dialog').getByRole('button',{name:'取消',exact:true}).click();
+  assert(await repo.get(deletedId));
+  await writeFile(path.join(env.CHOIR_COS_FIXTURE,'delete-error'),'403');
+  await page.getByRole('button',{name:'删除文件 删除测试.pdf',exact:true}).click();await page.getByRole('button',{name:'确认删除',exact:true}).click();
+  await page.getByRole('dialog').getByRole('heading',{name:'原件存储未允许访问',exact:true}).waitFor();
+  assert.equal((await repo.get(deletedId)).status,'published');assert(await readFile(path.join(env.CHOIR_COS_FIXTURE,deleteRow.storageKey)));
+  await page.getByRole('button',{name:'知道了',exact:true}).click();await unlink(path.join(env.CHOIR_COS_FIXTURE,'delete-error'));
+  await page.getByRole('button',{name:'删除文件 删除测试.pdf',exact:true}).click();await page.getByRole('button',{name:'确认删除',exact:true}).click();
+  await page.getByRole('button',{name:'删除文件 删除测试.pdf',exact:true}).waitFor({state:'detached'});
+  assert.equal(await repo.get(deletedId),null);await assert.rejects(readFile(path.join(env.CHOIR_COS_FIXTURE,deleteRow.storageKey)),{code:'ENOENT'});
+  assert.equal((await context.request.get(base+`/api/resources/${deletedId}/download?authorize=1`)).status(),404);
+  const noRepublish=await context.request.post(base+'/api/admin/uploads',{headers:{Origin:base},data:{uploadId:deleteTicket.uploadId}});
+  assert.equal(noRepublish.status(),409);assert.equal(await repo.get(deletedId),null);
+  const replay=await cosFetch(deleteTicket.url,{method:'PUT',headers:deleteTicket.headers,body:Buffer.from('%PDF-1.7\nDelete fixture')});
+  assert.equal(replay.status,200); // A still-valid grant can recreate only its incoming object.
+  await assert.rejects(readFile(path.join(env.CHOIR_COS_FIXTURE,deleteRow.storageKey)),{code:'ENOENT'});
+  const changedTarget=new URL(deleteTicket.url);changedTarget.pathname='/'+deleteRow.storageKey;
+  assert.equal((await cosFetch(changedTarget.toString(),{method:'PUT',headers:deleteTicket.headers,body:Buffer.from('blocked')})).status,403);
+  await unlink(path.join(env.CHOIR_COS_FIXTURE,new URL(deleteTicket.url).pathname.slice(1)));
   for (const width of [360, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `overflow ${width}`);
   }
-  await page.setViewportSize({ width: 390, height: 844 }); await page.getByRole("button", { name: /Never Enough.pdf/ }).click();
+  await page.setViewportSize({ width: 390, height: 844 }); await page.getByRole("button", { name: "Never Enough.pdf", exact:true }).click();
   await page.screenshot({ path: ".qa/screenshots/library-mobile.png", fullPage: true });
   const csrf = await context.request.patch(base + `/api/resources/${row.id}/keywords`, { headers: { Origin: "https://evil.test" }, data: { value: "blocked" } }); assert.equal(csrf.status(), 403);
   assert.equal((await context.request.get(base + `/api/resources/${row.id}/preview`)).status(), 403);
@@ -139,6 +167,6 @@ try {
   const token = await identity.login("librarytest", "Test-password-928!"); await identity.revoke("test@example.test");
   assert.equal((await context.request.get(base + "/api/resources", { headers: { Cookie: `choir-session=${token}` } })).status(), 403);
   assert.deepEqual(errors, []);
-  console.log("PASS: local HTTP + browser COS direct upload (8 MiB), JSON-only Makers requests, signed native attachment redirect and byte equality, empty keywords, keyword add/edit/delete, search, conflict before PUT, overwrite/manual-scope preservation, pending commit safety, upstream error popup, responsive layout, CSRF, preview denied, missing-original cleanup, logout/revocation. COS and persistence are isolated fixtures; no real cloud writes.");
+  console.log("PASS: local HTTP + browser COS direct upload (8 MiB), server-side promotion, JSON-only Makers requests, signed native attachment redirect and byte equality, empty keywords, keyword add/edit/delete, search, conflict before PUT, overwrite/manual-scope preservation, deletion confirmation/cancel, deletion error preserves original/index, confirmed deletion removes original/index, deleted uploads cannot republish, pending commit safety, upstream error popup, responsive layout, CSRF, preview denied, missing-original cleanup, logout/revocation. COS and persistence are isolated fixtures; no real cloud writes.");
 } catch (error) { console.error(logs.slice(-5000)); throw error; }
 finally { await browser?.close(); server.kill("SIGTERM"); server.stdout.destroy(); server.stderr.destroy(); server.unref(); }

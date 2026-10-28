@@ -15,7 +15,7 @@ export function createCos(env = process.env, { fetcher = fetch, grant = options 
   }
   function keyAllowed(key) {
     safeStorageKey(key);
-    if (!/^archives\/[a-f0-9-]{36}\.[a-z0-9]{1,8}$/.test(key)) throw new AccessError("INVALID_STORAGE_KEY", 400);
+    if (!/^archives\/(?:incoming\/)?[a-f0-9-]{36}\.[a-z0-9]{1,8}$/.test(key)) throw new AccessError("INVALID_STORAGE_KEY", 400);
   }
   function assertLocation(resource) {
     settings();
@@ -48,11 +48,11 @@ export function createCos(env = process.env, { fetcher = fetch, grant = options 
     if (new URL(value).origin !== origin) throw new AccessError("COS_NOT_CONFIGURED", 503);
     return value;
   }
-  async function request(method, key = "", query) {
+  async function request(method, key = "", query, headers) {
     let response;
     try {
-      response = await fetcher(await signed(method, key, { query }), {
-        method, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(20000),
+      response = await fetcher(await signed(method, key, { query, headers }), {
+        method, headers, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(20000),
       });
     } catch (error) {
       if (error instanceof AccessError) throw error;
@@ -88,6 +88,7 @@ export function createCos(env = process.env, { fetcher = fetch, grant = options 
     },
     async authorizeUpload(actor, key, bytes, expiresAt) {
       actorAllowed(actor); keyAllowed(key);
+      if (!key.startsWith("archives/incoming/")) throw new AccessError("INVALID_STORAGE_KEY", 400);
       if (!Number.isSafeInteger(bytes) || bytes <= 0 || bytes > 5 * 1024 ** 3) throw new AccessError("COS_FILE_TOO_LARGE", 413);
       const seconds = Math.floor((expiresAt - Date.now()) / 1000);
       if (seconds < 30 || seconds > 3600) throw new AccessError("UPLOAD_EXPIRED", 409);
@@ -117,6 +118,27 @@ export function createCos(env = process.env, { fetcher = fetch, grant = options 
         SecretId: c.tmpSecretId, SecretKey: c.tmpSecretKey, SecurityToken: c.sessionToken, Protocol: "https:",
       } });
       return { url, headers, expiresAt };
+    },
+    async promote(actor, source, target, etag) {
+      actorAllowed(actor); assertLocation(source); assertLocation(target);
+      if (!source.storageKey.startsWith("archives/incoming/") || target.storageKey.includes("/incoming/") || !etag)
+        throw new AccessError("INVALID_STORAGE_KEY", 400);
+      const headers = { "x-cos-copy-source": new URL(origin).host + "/" + source.storageKey,
+        "x-cos-copy-source-if-match": etag, "x-cos-forbid-overwrite": "true" };
+      const response = await request("PUT", target.storageKey, undefined, headers);
+      if (response.status === 409 || response.status === 412) {
+        await response.body?.cancel();
+        const existing = await this.head(actor, target);
+        if (existing.etag !== etag) throw new AccessError("FILE_CHANGED", 409);
+        return existing;
+      }
+      await ensure(response);
+      // CopyObject may return an XML error inside an HTTP 200 response.
+      const text = await response.text();
+      if (!/<CopyObjectResult(?:\s|>)/.test(text) || /<Error(?:\s|>)/.test(text)) throw new AccessError("COS_UNAVAILABLE", 503);
+      const copied = await this.head(actor, target);
+      if (copied.etag !== etag) throw new AccessError("FILE_CHANGED", 409);
+      return copied;
     },
     async head(actor, resource) {
       actorAllowed(actor); assertLocation(resource);

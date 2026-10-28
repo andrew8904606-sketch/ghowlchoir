@@ -5,6 +5,7 @@ import type { Resource } from "../lib/resources";
 import { searchResources } from "../lib/library-search.mjs";
 import { responseFeedback } from "../lib/file-feedback.mjs";
 import DownloadButton from "./DownloadButton";
+import DeleteButton from "./DeleteButton";
 type Word = NonNullable<Resource["keywordItems"]>[number];
 export default function Library({ resources, scores = false, compact = false }: { resources: Resource[]; scores?: boolean; compact?: boolean }) {
   const [items, setItems] = useState(resources), [input, setInput] = useState(""), [query, setQuery] = useState("");
@@ -37,7 +38,7 @@ export default function Library({ resources, scores = false, compact = false }: 
     } catch { setError("关键词未确认保存，请保留当前输入，稍后重试。"); }
     finally { savingRef.current = false; setSaving(false); }
   }
-  function removeMissing(id: string) { setItems(rows => rows.filter(r => r.id !== id)); setMatches(rows => rows.filter(row => row.resource.id !== id)); }
+  function removeMissing(id: string) { setItems(rows => rows.filter(r => r.id !== id)); setMatches(rows => rows.filter(row => row.resource.id !== id)); setSelected(ids => ids.filter(value => value !== id)); if (open === id) { setOpen(null); setEditing(null); } }
   return <>
     {!compact && <div className="file-page-links"><Link className="small-button" href="/admin/resources">上传文件 ↑</Link></div>}
     {!compact && <form className="library-filter library-search" onSubmit={event => { event.preventDefault(); search(input); }}>
@@ -58,7 +59,8 @@ export default function Library({ resources, scores = false, compact = false }: 
             <div className="resource-meta"><span>{r.filename.split(".").at(-1)?.toUpperCase()}</span><span>{(r.bytes / 1024 / 1024).toFixed(2)} MB</span><span>{Number.isFinite(Date.parse(r.updated)) ? new Date(r.updated).toLocaleDateString("zh-CN", { timeZone: "Asia/Shanghai" }) : r.updated}</span></div>
             {row.hits.length > 0 && <p className="file-hits">命中 {row.hits.length} 个线索：{row.hits.map(hit => hit.term).join("、")}</p>}
           </div>
-          <div className="resource-actions"><DownloadButton id={r.id} filename={r.filename} onMissing={removeMissing} /></div>
+          <div className="resource-actions"><DownloadButton id={r.id} filename={r.filename} onMissing={removeMissing} />
+            <DeleteButton resource={r} beforeOpen={() => { if (!canLeave()) return false; setEditing(null); setError(""); return true; }} onDeleted={removeMissing} /></div>
           <section id={`keywords-${r.id}`} className="keyword-panel" hidden={!expanded} aria-label={`${r.filename}的检索关键词`}>
             <h4>检索关键词</h4><div className="keyword-bubbles">
               {(r.keywordItems || []).map(word => <span className="keyword-bubble" key={word.id}><button type="button" className="keyword-label" disabled={saving} aria-label={`修改关键词 ${word.value}`} onClick={() => { if (!canLeave()) return; setEditing({ resourceId: r.id, word, value: word.value }); setError(""); }}>{word.value}</button><button type="button" className="keyword-remove" disabled={saving} aria-label={`删除关键词 ${word.value}`} onClick={() => { if (canLeave()) { setEditing(null); void save(r.id, null, word); } }}>×</button></span>)}

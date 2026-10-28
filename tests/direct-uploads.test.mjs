@@ -12,8 +12,10 @@ function fixture() {
     settings: () => ({ Bucket: "fixture-1250000000", Region: "ap-guangzhou" }), uploadTtl: () => 1800,
     assertLocation: () => {}, authorizeUpload: async (a,key,bytes) => { grants.push(key); return { url: "https://fixture/upload", headers: {}, bytes }; },
     head: async (a,row) => { if (!objects.has(row.storageKey)) throw Object.assign(new Error(), { code: "SOURCE_NOT_FOUND" }); return objects.get(row.storageKey); },
+    promote: async(a,source,target) => { const original=objects.get(source.storageKey);objects.set(target.storageKey,original);return original; },
+    remove: async(a,row) => { objects.delete(row.storageKey); },
   };
-  const options = { store:s,repo,cos,reauthorize:async()=>actor,removePrevious:async(a,row)=>{deleted.push(row.storageKey);} };
+  const options = { store:s,repo,cos,reauthorize:async()=>actor,removePrevious:async(a,row)=>{deleted.push(row.storageKey);objects.delete(row.storageKey);} };
   const uploads = createDirectUploads(options);
   async function receive(ticket,bytes=8*1024*1024) { const op=await s.get("operations/"+ticket.uploadId);objects.set(op.storageKey,{bytes,etag:'"received"'});return op; }
   return {s,repo,uploads,options,receive,objects,deleted,grants,values};
@@ -38,7 +40,8 @@ test("same-name confirmation precedes granting and overwrites retain manual keyw
   const second=await f.uploads.start(actor,{filename:before.filename,bytes:4,overwrite:id,revision:before.updated});await f.receive(second,4);
   const result=await f.uploads.complete(actor,second.uploadId),row=await f.repo.get(id);
   assert.equal(row.department,"private");assert.deepEqual(row.allowedUsers,[actor.id]);assert.deepEqual(row.keywords,["音乐剧"]);
-  assert.notEqual(row.storageKey,before.storageKey);assert(result.cleanupPending);assert.equal(f.deleted.length,0);
+  assert.notEqual(row.storageKey,before.storageKey);assert(!result.cleanupPending);assert.equal(f.deleted.length,1);
+  assert.equal(row.uploadGrantExpiresAt,0);assert(!row.storageKey.includes('/incoming/'));
 });
 test("failed index commit preserves the object and operation for a safe completion retry",async()=>{
   const f=fixture(),ticket=await f.uploads.start(actor,{filename:"record.txt",bytes:4});const op=await f.receive(ticket,4);
@@ -76,4 +79,14 @@ test("revocation while issuing an upload ticket prevents delivery of the authori
   await assert.rejects(uploads.start(actor,{filename:"record.txt",bytes:4}),{code:"OFFICER_REQUIRED"});
   const operation=await f.s.get((await f.s.list("operations"))[0]);assert.equal(operation.phase,"authorization-failed");
   assert.equal((await f.repo.list()).length,0);
+});
+test('a deletion during promotion prevents overwrite publication and removes the unpublished final copy',async()=>{
+  const f=fixture(),first=await f.uploads.start(actor,{filename:'delete-race.pdf',bytes:4});
+  await f.receive(first,4);const {id}=await f.uploads.complete(actor,first.uploadId),old=await f.repo.get(id);
+  const second=await f.uploads.start(actor,{filename:old.filename,bytes:4,overwrite:id,revision:old.updated});const pending=await f.receive(second,4);
+  const promote=f.options.cos.promote;
+  f.options.cos.promote=async(...args)=>{const copied=await promote(...args);f.objects.delete(old.storageKey);await f.repo.removeConfirmed(id,old.storageKey,actor.id);return copied;};
+  await assert.rejects(f.uploads.complete(actor,second.uploadId),{code:'FILE_CHANGED'});
+  assert.equal(await f.repo.get(id),null);assert(!f.objects.has(pending.publishedKey));
+  await assert.rejects(f.uploads.complete(actor,first.uploadId),{code:'FILE_CHANGED'});
 });

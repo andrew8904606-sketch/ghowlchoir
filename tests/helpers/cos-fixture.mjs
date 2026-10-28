@@ -28,10 +28,21 @@ export function createCosFixture(directory) {
       let fail="";try{fail=await readFile(path.join(directory,"root-error"),"utf8");}catch{}
       return response(null,fail?Number(fail):200);
     }
-    if(!/^archives\/[a-f0-9-]{36}\.[a-z0-9]+$/.test(key))return response("outside fixture scope",403);
+    if(!/^archives\/(?:incoming\/)?[a-f0-9-]{36}\.[a-z0-9]+$/.test(key))return response("outside fixture scope",403);
     const target=path.join(directory,key);
     if(method==="PUT"){
+      if(headers.has("x-cos-copy-source")) {
+        if(credentials!==permanent||headers.get("x-cos-forbid-overwrite")!=="true")return response("forbidden copy",403);
+        const source=new URL('https://'+headers.get("x-cos-copy-source"));
+        if(source.host!==host||!/^\/archives\/incoming\/[a-f0-9-]{36}\.[a-z0-9]+$/.test(source.pathname))return response("invalid copy source",403);
+        let bytes;try{bytes=await readFile(path.join(directory,source.pathname.slice(1)));}catch{return response("source missing",404);}
+        if(headers.get("x-cos-copy-source-if-match")!=='"fixture"')return response("source changed",412);
+        await mkdir(path.dirname(target),{recursive:true});
+        try{await writeFile(target,bytes,{flag:'wx'});}catch(e){if(e.code==='EEXIST')return response("exists",409);throw e;}
+        return response('<CopyObjectResult><ETag>"fixture"</ETag></CopyObjectResult>');
+      }
       if(credentials!==temporary||headers.get("x-cos-forbid-overwrite")!=="true")return response("forbidden",403);
+      if(!key.startsWith('archives/incoming/'))return response("outside upload scope",403);
       let failure="";try{failure=await readFile(path.join(directory,"upload-error"),"utf8");}catch{}
       if(failure)return response("controlled upstream failure",Number(failure));
       const policy=JSON.parse(await readFile(path.join(directory,"grants",path.basename(key)+".json"),"utf8"));
@@ -41,7 +52,12 @@ export function createCosFixture(directory) {
       try{await writeFile(target,body,{flag:"wx"});}catch(e){if(e.code==="EEXIST")return response("existing object",409);throw e;}
       return response(null,200,{ETag:'"fixture"'});
     }
-    if(method==="DELETE"){try{await unlink(target);}catch{}return response(null,204);}
+    if(credentials===temporary)return response("temporary scope denied",403);
+    if(method==="DELETE"){
+      let failure="";try{failure=await readFile(path.join(directory,"delete-error"),"utf8");}catch{}
+      if(failure)return response(null,Number(failure));
+      try{await unlink(target);}catch{}return response(null,204);
+    }
     let failure="";try{failure=await readFile(path.join(directory,"download-error"),"utf8");}catch{}
     if(failure)return response(null,Number(failure));
     let body;try{body=await readFile(target);}catch{return response(null,404);}
@@ -60,7 +76,7 @@ if(directory&&process.env.NODE_ENV!=="production"){
   };
   STS.getCredential=async options=>{
     const statement=options.policy.statement[0],key=statement.resource[0].split("/choir-fixture/")[1];
-    if(statement.action.length!==1||statement.action[0]!=="name/cos:PutObject"||!/^archives\/[a-f0-9-]{36}\.[a-z0-9]+$/.test(key))throw Error("Invalid fixture policy");
+    if(statement.action.length!==1||statement.action[0]!=="name/cos:PutObject"||!/^archives\/incoming\/[a-f0-9-]{36}\.[a-z0-9]+$/.test(key))throw Error("Invalid fixture policy");
     await mkdir(path.join(directory,"grants"),{recursive:true});
     await writeFile(path.join(directory,"grants",path.basename(key)+".json"),JSON.stringify({bytes:statement.condition.numeric_less_than_equal["cos:content-length"]}));
     return{expiredTime:Math.floor(Date.now()/1000)+1800,credentials:{tmpSecretId:temporary.id,tmpSecretKey:temporary.secret,sessionToken:"fixture-session-token"}};

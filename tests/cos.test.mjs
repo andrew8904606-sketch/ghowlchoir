@@ -5,9 +5,9 @@ import { cosOrigin } from "../apps/workspace/lib/cos-public.mjs";
 import { workspacePolicy } from "../apps/workspace/lib/site-routing.mjs";
 const env = { COS_BUCKET: "choir-test-1250000000", COS_REGION: "ap-guangzhou", COS_SECRET_ID: "permanent-id", COS_SECRET_KEY: "permanent-secret" };
 const actor = { id: "officer", active: true, isOfficer: true, validUntil: "2099-01-01", mode: "live" };
-const key = "archives/00000000-0000-0000-0000-000000000000.pdf";
-const resource = { storageProvider: "cos", storageBucket: env.COS_BUCKET, storageRegion: env.COS_REGION, storageKey: key, filename: "曲谱 #1.pdf" };
-function fixture({ versioning = "<VersioningConfiguration></VersioningConfiguration>", acl = "<AccessControlPolicy><Owner>private</Owner></AccessControlPolicy>", status = 200 } = {}) {
+const key = "archives/incoming/00000000-0000-0000-0000-000000000000.pdf";
+const resource = { storageProvider: "cos", storageBucket: env.COS_BUCKET, storageRegion: env.COS_REGION, storageKey: "archives/00000000-0000-0000-0000-000000000000.pdf", filename: "曲谱 #1.pdf" };
+function fixture({ versioning = "<VersioningConfiguration></VersioningConfiguration>", acl = "<AccessControlPolicy><Owner>private</Owner></AccessControlPolicy>", status = 200, copyResult = '<CopyObjectResult><ETag>"fixture-etag"</ETag></CopyObjectResult>' } = {}) {
   const calls = [], policies = [];
   const cos = createCos(env, {
     fetcher: async (input, options) => {
@@ -15,6 +15,7 @@ function fixture({ versioning = "<VersioningConfiguration></VersioningConfigurat
       assert.equal(url.origin, cosOrigin(env)); assert.equal(options.redirect, "error");
       if (url.searchParams.has("versioning")) return new Response(versioning);
       if (url.searchParams.has("acl")) return new Response(acl);
+      if (options.method === "PUT" && options.headers?.["x-cos-copy-source"]) return new Response(copyResult);
       return new Response(null, { status, headers: { "content-length": "9000000", etag: '"fixture-etag"' } });
     },
     grant: async options => { policies.push(options.policy); return { expiredTime: Math.floor(Date.now() / 1000) + 1800,
@@ -33,6 +34,7 @@ test("COS PUT ticket is private, write-once, exact-key scoped and size restricte
   assert.equal(url.searchParams.get("q-ak"), "temporary-id");
   assert.equal(url.searchParams.get("x-cos-security-token"), "temporary-token");
   assert.equal(ticket.headers["x-cos-forbid-overwrite"], "true");
+  await assert.rejects(cos.authorizeUpload(actor,resource.storageKey,4,Date.now()+1800000),{code:"INVALID_STORAGE_KEY"});
   assert(!JSON.stringify(ticket).includes("permanent-id")); assert(!JSON.stringify(ticket).includes("secret"));
 });
 test("COS refuses public or versioned buckets and never issues a grant", async () => {
@@ -74,4 +76,15 @@ test("workspace CSP grants only the configured COS origin", () => {
   assert(policy.includes(`connect-src 'self' ${cosOrigin(env)}`)); assert(policy.includes(`frame-src 'self' ${cosOrigin(env)}`));
   assert(!policy.includes("connect-src *")); assert(!policy.includes("permanent-secret"));
   assert(workspacePolicy({}).includes("connect-src 'self';"));
+});
+test("COS promotes incoming objects internally, binds source revision and rejects embedded copy errors", async () => {
+  const source={...resource,storageKey:key};
+  const {cos,calls}=fixture();
+  assert.deepEqual(await cos.promote(actor,source,resource,'"fixture-etag"'),{bytes:9000000,etag:'"fixture-etag"'});
+  assert.deepEqual(calls.map(c=>c.method),['PUT','HEAD']);
+  assert.match(calls[0].url.searchParams.get('q-header-list'),/x-cos-copy-source-if-match/);
+  await assert.rejects(cos.promote(actor,resource,source,'"fixture-etag"'),{code:'INVALID_STORAGE_KEY'});
+  const failed=fixture({copyResult:'<Error><Code>InternalError</Code></Error>'});
+  await assert.rejects(failed.cos.promote(actor,source,resource,'"fixture-etag"'),{code:'COS_UNAVAILABLE'});
+  assert.equal(failed.calls.length,1);
 });

@@ -10,6 +10,10 @@ export function createDirectUploads({ store, repo, cos, reauthorize, removePrevi
   async function mark(id, operation, changes) { await store.put("operations/" + id, { ...operation, ...changes, updated: new Date().toISOString() }); }
   async function finish(actor, id, operation) {
     let cleanupPending = false;
+    if (operation.publishedKey) {
+      try { await cos.remove(actor, operation); }
+      catch { cleanupPending = true; }
+    }
     if (operation.previous?.storageKey) {
       if (operation.previous.uploadGrantExpiresAt > Date.now()) cleanupPending = true;
       else try { await removePrevious(actor, operation.previous); } catch { cleanupPending = true; }
@@ -35,7 +39,8 @@ export function createDirectUploads({ store, repo, cos, reauthorize, removePrevi
       const id = randomUUID(), resourceId = existing?.id || randomUUID(), expiresAt = Date.now() + cos.uploadTtl() * 1000;
       const settings = cos.settings();
       const operation = { type: "cos-upload", actorId: actor.id, resourceId, filename, bytes, expiresAt,
-        storageProvider: "cos", storageBucket: settings.Bucket, storageRegion: settings.Region, storageKey: `archives/${id}.${ext}`,
+        storageProvider: "cos", storageBucket: settings.Bucket, storageRegion: settings.Region,
+        storageKey: `archives/incoming/${id}.${ext}`, publishedKey: `archives/${id}.${ext}`,
         previous: existing || null, phase: "authorizing", created: new Date().toISOString(),
       };
       await mark(id, operation, {});
@@ -51,9 +56,11 @@ export function createDirectUploads({ store, repo, cos, reauthorize, removePrevi
       if (!/^[a-f0-9-]{36}$/.test(id || "")) throw new AccessError("NOT_FOUND", 404);
       const operation = await store.get("operations/" + id);
       if (!operation || operation.type !== "cos-upload" || operation.actorId !== actor.id) throw new AccessError("NOT_FOUND", 404);
+      if (await store.get("withdrawals/" + operation.resourceId)) throw new AccessError("FILE_CHANGED", 409);
       cos.assertLocation(operation);
+      const publishedKey = operation.publishedKey || operation.storageKey;
       let current = await repo.get(operation.resourceId);
-      if (current?.status === "published" && current.storageKey === operation.storageKey) {
+      if (current?.status === "published" && current.storageKey === publishedKey) {
         if (!resourceAllowed(actor, current, "metadata")) throw new AccessError("ACCESS_DENIED", 403);
         return finish(actor, id, operation);
       }
@@ -73,14 +80,18 @@ export function createDirectUploads({ store, repo, cos, reauthorize, removePrevi
         current = await repo.get(operation.resourceId);
         if (current && current.status !== "draft") throw new AccessError("FILE_CHANGED", 409);
         const matching = (await repo.list()).some(r => r.id !== operation.resourceId && r.filename === operation.filename && resourceAllowed(fresh, r, "metadata"));
-        if (matching || (current && current.storageKey !== operation.storageKey)) throw new AccessError("FILE_CHANGED", 409);
+        if (matching || (current && current.storageKey !== publishedKey)) throw new AccessError("FILE_CHANGED", 409);
+      }
+      if (operation.publishedKey) {
+        const copied = await cos.promote(fresh, operation, { ...operation, storageKey: publishedKey }, original.etag);
+        if (copied.bytes !== operation.bytes) throw new AccessError("COS_OBJECT_SIZE_MISMATCH", 409);
       }
       const metadata = { filename: operation.filename, title: operation.filename, summary: "", year: "", version: "",
         category: operation.previous?.category || "archive", department: operation.previous?.department || "all",
         previewMode: "none", previewCurrent: false, bytes: original.bytes, updated: new Date().toISOString(),
         keywords: [], automaticKeywords: [], mime: "application/octet-stream", source: "website-upload", transferBlocked: false, sha256: null,
-        storageProvider: "cos", storageKey: operation.storageKey, storageBucket: operation.storageBucket, storageRegion: operation.storageRegion,
-        sourceEtag: original.etag, uploadGrantExpiresAt: operation.expiresAt,
+        storageProvider: "cos", storageKey: publishedKey, storageBucket: operation.storageBucket, storageRegion: operation.storageRegion,
+        sourceEtag: original.etag, uploadGrantExpiresAt: operation.publishedKey ? 0 : operation.expiresAt,
       };
       try {
         if (operation.previous) {
@@ -91,12 +102,16 @@ export function createDirectUploads({ store, repo, cos, reauthorize, removePrevi
           await repo.publish(operation.resourceId, actor.id);
         }
         const published = await repo.get(operation.resourceId);
-        if (published?.status !== "published" || published.storageKey !== operation.storageKey) throw new AccessError("FILE_CHANGED", 409);
+        if (published?.status !== "published" || published.storageKey !== publishedKey) throw new AccessError("FILE_CHANGED", 409);
       } catch (error) {
         // Never delete an object after an ambiguous index write. PUT grants may still be valid.
         let latest;
         try { latest = await repo.get(operation.resourceId); } catch {}
-        if (latest?.status === "published" && latest.storageKey === operation.storageKey) return finish(actor, id, operation);
+        if (latest?.status === "published" && latest.storageKey === publishedKey) return finish(actor, id, operation);
+        // A concurrent confirmed deletion must also remove our unpublished copy.
+        if (operation.publishedKey && (await store.get("withdrawals/" + operation.resourceId).catch(() => null))?.deleted) {
+          await cos.remove(fresh, { ...operation, storageKey: publishedKey }).catch(() => {});
+        }
         await mark(id, operation, { phase: "result-unconfirmed" }).catch(() => {});
         throw error;
       }

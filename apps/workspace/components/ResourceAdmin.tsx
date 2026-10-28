@@ -96,7 +96,7 @@ export default function ResourceAdmin() {
         {error && <p className="form-error" role="alert">{error}</p>}
         {busy && <p className="muted" role="status">{phase === "authorizing" ? "正在准备上传…" : phase === "uploading" ? `正在上传 ${progress}%` : "正在核对并保存…"}</p>}
         {!conflict && <button type="submit" className="button primary" disabled={!file || busy}>{busy ? "正在上传并保存…" : pendingId.current ? "重试保存" : "上传"}</button>}
-      </> : <div className="upload-result"><p role="status">上传完成</p>{cleanupPending && <p className="form-error" role="alert">新文件已可使用，旧原件暂未清理，请联系管理员核实。</p>}<div className="actions"><Link className="button secondary" href={`/library?file=${resultId}`}>查看这份资料</Link><button type="button" className="small-button" onClick={reset}>继续上传</button></div></div>}
+      </> : <div className="upload-result"><p role="status">上传完成</p>{cleanupPending && <p className="form-error" role="alert">文件已可使用，存储清理尚未完成，请联系管理员核实。</p>}<div className="actions"><Link className="button secondary" href={`/library?file=${resultId}`}>查看这份资料</Link><button type="button" className="small-button" onClick={reset}>继续上传</button></div></div>}
     </form>
   </>;
 }

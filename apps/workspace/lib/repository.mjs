@@ -19,6 +19,7 @@ export function createRepository(s) {
       r.keywordItems = effectiveKeywords(r, edits.filter(Boolean));
       r.keywords = r.keywordItems.map(w => w.value);
       const withdrawn = await s.get("withdrawals/" + id);
+      if (withdrawn?.deleted) return null;
       if (withdrawn) return { ...r, status: "withdrawn" };
       if (r.sourceMissing) return { ...r, status: "source-missing", previewCurrent: false };
       const ready = await s.get("ready/" + id);
@@ -100,6 +101,14 @@ export function createRepository(s) {
       // Bind removal to the missing original, so a late 404 can never remove a replacement.
       // The encrypted tombstone is the logical deletion; no read-then-delete race on the index.
       await s.put(missingKey(id, expectedKey), { at: new Date().toISOString() });
+    },
+    async removeConfirmed(id, expectedKey, actorId) {
+      id = valid(id);
+      const current = await s.get("resources/" + id);
+      if (!current || current.storageKey !== expectedKey) throw new AccessError("FILE_CHANGED", 409);
+      await this.audit(actorId, id, "delete", "allowed");
+      // Permanent per-resource deletion wins over late upload completion.
+      await s.put("withdrawals/" + id, { deleted: true, storageKey: expectedKey, actorId, at: new Date().toISOString() });
     },
     async recordAccess(id, at = new Date().toISOString()) {
       await s.put("access/" + valid(id), { at });
