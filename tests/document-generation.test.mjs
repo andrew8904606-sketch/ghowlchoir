@@ -34,7 +34,8 @@ test("complete generation uses the parsed source once, commits version-bound met
   assert.deepEqual(item.keywords,["CHANNEL-731","人工备注"]);assert.equal(f.model.requests,3);
   assert.equal(await f.store.get("document-jobs/"+f.version),null);
   const result=await f.store.get("document-results/"+f.version);
-  assert(encryptedRecordBytes(result)<=result.budget.maxBytes);assert(!JSON.stringify(result).includes("活动日期"));
+  assert(encryptedRecordBytes(result)<=documentBudget(f.data.length).maxBytes);
+  for(const field of ["state","counts","usage","budget","completedAt","model"])assert.equal(Object.hasOwn(result,field),false);assert(!JSON.stringify(result).includes("活动日期"));
   assert.deepEqual(await f.service.start(actor,{version:f.version,conversation:f.version},async()=>actor),{complete:true});
   assert.equal(f.model.requests,3);
 });
@@ -43,7 +44,8 @@ test("wrong source and blank text fail before model calls; an explicit retry can
   await assert.rejects(f.service.receive({...actor,id:"other"},{version:f.version,id:ticket.id,index:0,data:f.data}),{code:"NOT_FOUND"});
   await f.service.receive(actor,{version:f.version,id:ticket.id,index:0,data:new Uint8Array(f.data.length).fill(65)});
   await assert.rejects(f.service.finish(actor,{version:f.version,id:ticket.id}),{code:"DOCUMENT_SOURCE_MISMATCH"});
-  assert.equal(f.model.requests,0);assert.equal((await f.repo.get(f.id)).generation.state,"failed");
+  assert.equal(f.model.requests,0);assert.equal(await f.store.get("document-jobs/"+f.version),null);
+  assert.equal((await f.repo.get(f.id)).generation.state,"waiting_file");
   const retry=await deliver(f);await f.service.finish(actor,{version:f.version,id:retry.id});assert.equal((await f.repo.get(f.id)).generation.state,"complete");
   await assert.rejects(extractDocumentText({filename:"blank.txt",data:new TextEncoder().encode(" \n ")}),{code:"DOCUMENT_NO_READABLE_TEXT"});
 });

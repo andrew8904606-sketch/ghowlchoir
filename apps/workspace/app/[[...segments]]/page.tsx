@@ -81,7 +81,7 @@ export default async function Workspace({
           <a href="/library">查看全部 ↗</a>
         </div>
         <Library
-          resources={list.slice(0, 3)} compact showChannelProbe={showChannelProbe}
+          resources={list.slice(0, 3)} compact
         />
       </>
     );
@@ -106,7 +106,6 @@ export default async function Workspace({
               : list
           }
           scores={score}
-          showChannelProbe={showChannelProbe}
         />
       </>
     );

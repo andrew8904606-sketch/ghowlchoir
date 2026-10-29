@@ -21,7 +21,7 @@ export function createDirectUploads({ store, repo, cos, reauthorize, removePrevi
     }
     await mark(id, operation, { phase: cleanupPending ? "old-file-cleanup-pending" : "complete" }).catch(() => {});
     const resource = await repo.get(operation.resourceId);
-    return { id: operation.resourceId, cleanupPending, documentVersion: resource?.documentVersion, generation: resource?.generation };
+    return { id: operation.resourceId, cleanupPending, documentVersion: resource?.documentVersion, generation: resource?.generation?.state === "waiting_file" ? initialGeneration(operation.filename,operation.bytes,generationConfigured) : resource?.generation };
   }
   return {
     async start(actor, input) {
@@ -93,7 +93,7 @@ export function createDirectUploads({ store, repo, cos, reauthorize, removePrevi
         category: operation.previous?.category || "archive", department: operation.previous?.department || "all",
         previewMode: "none", previewCurrent: false, bytes: original.bytes, updated: new Date().toISOString(),
         keywords: [], automaticKeywords: [], mime: "application/octet-stream", source: "website-upload", transferBlocked: false, sha256: operation.sha256||null,
-        documentVersion:id, generationInitial:initialGeneration(operation.filename,operation.bytes,generationConfigured),
+        documentVersion:id,
         storageProvider: "cos", storageKey: publishedKey, storageBucket: operation.storageBucket, storageRegion: operation.storageRegion,
         sourceEtag: original.etag, uploadGrantExpiresAt: operation.publishedKey ? 0 : operation.expiresAt,
       };

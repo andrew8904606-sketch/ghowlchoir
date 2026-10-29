@@ -6,9 +6,8 @@ import { searchResources } from "../lib/library-search.mjs";
 import { responseFeedback } from "../lib/file-feedback.mjs";
 import DownloadButton from "./DownloadButton";
 import DeleteButton from "./DeleteButton";
-import UploadProcessingStatus from "./UploadProcessingStatus";
 type Word = NonNullable<Resource["keywordItems"]>[number];
-export default function Library({ resources, scores = false, compact = false, showChannelProbe = false }: { resources: Resource[]; scores?: boolean; compact?: boolean; showChannelProbe?: boolean }) {
+export default function Library({ resources, scores = false, compact = false }: { resources: Resource[]; scores?: boolean; compact?: boolean }) {
   const [items, setItems] = useState(resources), [input, setInput] = useState(""), [query, setQuery] = useState("");
   const [open, setOpen] = useState<string | null>(null), [editing, setEditing] = useState<{ resourceId: string; word?: Word; value: string } | null>(null);
   const [saving, setSaving] = useState(false), [error, setError] = useState("");
@@ -63,7 +62,6 @@ export default function Library({ resources, scores = false, compact = false, sh
           <div className="resource-actions"><DownloadButton id={r.id} filename={r.filename} onMissing={removeMissing} />
             <DeleteButton resource={r} beforeOpen={() => { if (!canLeave()) return false; setEditing(null); setError(""); return true; }} onDeleted={removeMissing} /></div>
           <section id={`keywords-${r.id}`} className="keyword-panel" hidden={!expanded} aria-label={`${r.filename}的检索关键词`}>
-            {expanded && r.source === "website-upload" && <UploadProcessingStatus key={r.documentVersion||r.id} resourceId={r.id} version={r.documentVersion} generation={r.generation} showChannelProbe={showChannelProbe} onResourceChanged={item=>setItems(rows=>rows.map(current=>current.id===item.id?item:current))} />}
             {r.summary && <><h4>文件描述</h4><p>{r.summary}</p></>}
             {!(r.keywordItems || []).length && <p className="muted">暂无检索关键词，点击“＋”可手动添加。</p>}
             <h4>检索关键词</h4><div className="keyword-bubbles">

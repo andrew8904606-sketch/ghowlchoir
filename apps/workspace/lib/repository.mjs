@@ -18,15 +18,16 @@ export function createRepository(s) {
       if (r.storageKey && await s.get(missingKey(id, r.storageKey))) return null;
       if (r.documentVersion) {
         const result = await s.get("document-results/" + r.documentVersion);
-        if (result?.state === "complete" && result.resourceId === r.id && result.sourceSha256 === r.sha256) {
+        if (result && (!result.state || result.state === "complete") && typeof result.summary === "string" && Array.isArray(result.automaticKeywords) && result.resourceId === r.id && result.sourceSha256 === r.sha256) {
           r.summary = result.summary; r.automaticKeywords = result.automaticKeywords;
-          r.generation = { state:"complete", completedAt:result.completedAt, ...result.counts, readingIssues:result.readingIssues };
+          r.generation = { state:"complete", readingIssues:result.readingIssues };
         } else {
           const job = await s.get("document-jobs/" + r.documentVersion);
           r.generation = job?.resourceId === r.id ? {state:generationActive(job.state) && job.deadline<Date.now()?"interrupted":job.state,
-            code:job.code,updated:job.updated,sections:job.sections,tables:job.tables,textBytes:job.textBytes} : (r.generationInitial || {state:"waiting_file"});
+            code:job.code,updated:job.updated,sections:job.sections,tables:job.tables,textBytes:job.textBytes} : {state:"waiting_file"};
         }
       }
+      delete r.generationInitial;
       const edits = await Promise.all((await s.list("keyword-edits/" + id)).map(k => s.get(k)));
       r.keywordItems = effectiveKeywords(r, edits.filter(Boolean));
       r.keywords = r.keywordItems.map(w => w.value);
@@ -84,6 +85,7 @@ export function createRepository(s) {
       const current = await s.get("resources/" + id);
       if (!current || current.storageKey !== expectedKey || await s.get("withdrawals/" + id))
         throw new AccessError("FILE_CHANGED", 409);
+      delete current.generationInitial;
       // Manual keywords live in separate objects and are never rewritten by an upload.
       await s.put("resources/" + id, { ...current, ...metadata, automaticKeywords: [], lastAccessedAt: null });
       if(current.documentVersion && current.documentVersion!==metadata.documentVersion) {

@@ -33,14 +33,14 @@ export function createDocumentGeneration({store,repo,model,configured=true,clock
     // Count the in-flight compact status and resource binding as well as the
     // encrypted result; after completion the status record is deleted.
     const reservedBytes=encryptedRecordBytes(await store.get("document-jobs/"+context.version))+512;
-    const makeRecord=value=>({state:"complete",version:context.version,resourceId:context.resourceId,sourceSha256:context.sha256,
+    const makeRecord=value=>({version:context.version,resourceId:context.resourceId,sourceSha256:context.sha256,
       summary:value.summary,automaticKeywords:value.keywords.map(value=>({id:"auto-"+createHash("sha256").update(value.normalize("NFC")).digest("hex").slice(0,32),value})),
-      readingIssues:value.reading_issues,model:model.model,budget,counts,usage:value.usage||{promptTokens:9999999,completionTokens:9999999,rounds:32,toolCalls:96,reparses:2},completedAt:new Date(clock()).toISOString()});
+      readingIssues:value.reading_issues});
     const value=await generateDocumentMetadata({filename,source,document,model,budget,
       signal:AbortSignal.timeout(Math.max(1,context.deadline-clock())),fits:value=>encryptedRecordBytes(makeRecord(value))+reservedBytes<=budget.maxBytes});
     const fresh=await context.reauthorize();await authorize(fresh,context.version);
     await write(context,"saving",counts);
-    const record={...makeRecord(value),usage:value.usage};
+    const record=makeRecord(value);
     if(encryptedRecordBytes(record)+reservedBytes>budget.maxBytes)fail("DOCUMENT_OUTPUT_BUDGET");
     await store.put("document-results/"+context.version,record);
     try {await authorize(await context.reauthorize(),context.version);}
@@ -95,10 +95,10 @@ export function createDocumentGeneration({store,repo,model,configured=true,clock
           await ingress.finish(actor.id,id);
           return (await repo.get(resource.id))?.generation;
         }catch(error){
-          // A compact terminal error is recoverable through an explicit reselect.
+          // Failure details are returned to the upload page, not kept as archive metadata.
           const current=await repo.get(resource.id).catch(()=>null);
-          if(current?.documentVersion===version)await write(context,"failed",{code:/^[A-Z_]+$/.test(error.code)?error.code:"DOCUMENT_GENERATION_FAILED"}).catch(()=>{});
-          else {await store.delete("document-jobs/"+version).catch(()=>{});await store.delete("document-results/"+version).catch(()=>{});}
+          await store.delete("document-jobs/"+version).catch(()=>{});
+          if(current?.documentVersion!==version)await store.delete("document-results/"+version).catch(()=>{});
           throw error;
         }finally {try{ingress.remove(actor.id,id);}catch{}running.delete(version);}
       })();

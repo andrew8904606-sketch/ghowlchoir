@@ -89,6 +89,10 @@ try {
   await page.getByRole("link", { name: "查看这份资料" }).click();
   await page.getByRole("button", { name: "修改关键词 CHANNEL-731", exact: true }).waitFor();
   await page.getByRole("heading", { name: "文件描述", exact: true }).waitFor();
+  assert.equal(await page.getByLabel("文件处理状态",{exact:true}).count(),0);
+  assert.equal(await page.getByRole("link",{name:"独立解析验证 →"}).count(),0);
+  assert.equal(await store.get("document-jobs/"+row.documentVersion),null);
+  assert.equal(Object.hasOwn(await store.get("resources/"+row.id),"generationInitial"),false);
   await page.getByRole("button", { name: "新增检索关键词" }).click();
   await page.getByLabel("关键词", { exact: true }).fill("音乐剧"); await page.getByRole("button", { name: "确定", exact: true }).click();
   await page.getByRole("button", { name: "修改关键词 音乐剧", exact: true }).waitFor();

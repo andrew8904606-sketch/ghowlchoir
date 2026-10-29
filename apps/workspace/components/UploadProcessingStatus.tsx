@@ -49,7 +49,13 @@ export default function UploadProcessingStatus({resourceId,version,generation,au
       await refresh();
     } catch(error) {
       let item:Resource|undefined;try{item=await refresh();}catch{}
-      if(alive.current&&item?.generation?.state!=="complete"){setProblem((error as Error).message);if(error instanceof DocumentGenerationError)setFailureInfo(error);}
+      if(alive.current&&item?.generation?.state!=="complete"){
+        setProblem((error as Error).message);
+        if(error instanceof DocumentGenerationError){
+          setFailureInfo(error);
+          if(error.stage==="finish")setJob(previous=>({...previous,state:"failed"}));
+        }
+      }
     } finally {running.current=false;if(alive.current)setBusy(false);}
   }
   useEffect(()=>{
@@ -70,7 +76,7 @@ export default function UploadProcessingStatus({resourceId,version,generation,au
     </ol>
     <p role="status" aria-live="polite">{connectionFailed&&job.state==="waiting_file"?"自动整理未能启动，原件已保存。":generationMessage(job)}</p>
     {!version&&<p>历史上传未登记解析任务，需重新上传原件以启用自动整理。</p>}
-    {received&&active&&<p>文件已交付后台；可返回资料页查询结果，无需等待模型返回。任务中断时会提示重试。</p>}
+    {received&&active&&<p>文件已交付后台；可返回资料页查询结果，无需等待模型返回。刷新资料页可查看已生成的摘要和关键词。</p>}
     {code&&<div className="processing-error"><p className="form-error" role="alert">{generationFailure(code)}</p>
       <details><summary>查看问题详情</summary><p>问题代码：{code}</p>{failureInfo?.stage&&<p>失败步骤：{({start:"创建整理任务",chunk:"交付原件",finish:"后台处理",status:"查询状态"} as Record<string,string>)[failureInfo.stage]||"处理文件"}</p>}
         {failureInfo?.requestId&&<p>问题编号：{failureInfo.requestId}</p>}</details></div>}
