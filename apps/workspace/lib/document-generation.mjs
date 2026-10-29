@@ -7,10 +7,15 @@ import { AccessError, resourceAllowed } from "./policy.mjs";
 const fail = (code,status=409) => {throw new AccessError(code,status);};
 export function createDocumentGeneration({store,repo,model,configured=true,clock=Date.now}) {
   const locks=new Map(), running=new Map();
+  function unavailable(diagnostic){const error=new AccessError("NOT_FOUND",404);error.diagnostic=diagnostic;throw error;}
   async function authorize(actor,version) {
     if(!/^[a-f0-9-]{36}$/.test(version||""))fail("NOT_FOUND",404);
-    const operation=await store.get("operations/"+version),resource=operation&&await repo.get(operation.resourceId);
-    if(!operation || operation.type!=="cos-upload" || !resourceAllowed(actor,resource||{},"metadata"))fail("NOT_FOUND",404);
+    const operation=await store.get("operations/"+version);
+    if(!operation)unavailable("DOCUMENT_UPLOAD_OPERATION_MISSING");
+    if(operation.type!=="cos-upload")unavailable("DOCUMENT_UPLOAD_OPERATION_INVALID");
+    const resource=await repo.get(operation.resourceId);
+    if(!resource)unavailable("DOCUMENT_RESOURCE_MISSING");
+    if(!resourceAllowed(actor,resource,"metadata"))unavailable("DOCUMENT_RESOURCE_ACCESS_DENIED");
     if(resource.documentVersion!==version || resource.storageKey!==(operation.publishedKey||operation.storageKey))fail("FILE_CHANGED");
     return {operation,resource};
   }

@@ -4,7 +4,7 @@ import {mkdtemp,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import path from "node:path";
 import {randomUUID,createHash} from "node:crypto";
-import {makersAgentContext,makersResources,readMakersChunk} from "../apps/workspace/lib/makers-agent.mjs";
+import {makersAgentContext,makersResources,readMakersChunk,requireMakersOfficer} from "../apps/workspace/lib/makers-agent.mjs";
 import {importAgent} from "./helpers/import-agent.mjs";
 import {fixtureDocumentModel} from "./helpers/document-model.mjs";
 
@@ -30,6 +30,17 @@ test("Makers parsed headers/body and context.env run the production handler thro
     const generation=await importAgent("document-generation"),probe=await importAgent("document-channel");
     const productionRequest={url:"https://workspace.ghowlchoir.top/document-generation",method:"POST",headers:{host:"workspace.ghowlchoir.top",origin:"https://workspace.ghowlchoir.top","content-type":"application/json"},body:{}};
     assert.equal((await generation.onRequest({env:{...env,NODE_ENV:"production",BETTER_AUTH_URL:"https://workspace.ghowlchoir.top"},request:productionRequest})).status,401);
+    const proxyRequest={...productionRequest,headers:{...productionRequest.headers,host:"internal-agent-gateway:9000"}};
+    assert.equal((await generation.onRequest({env:{...env,NODE_ENV:"production",BETTER_AUTH_URL:"https://workspace.ghowlchoir.top"},request:proxyRequest})).status,401);
+    assert.equal((await probe.onRequest({env:{...env,NODE_ENV:"production",BETTER_AUTH_URL:"https://workspace.ghowlchoir.top"},request:proxyRequest})).status,401);
+    const proxiedActor=await requireMakersOfficer(new Request(env.BETTER_AUTH_URL+"/document-generation",{headers:{host:"internal-agent-gateway:9000",cookie:"choir-session="+token}}),env);
+    assert.equal(proxiedActor.id,account.id);
+    for(const target of ["https://preview.edgeone.dev/document-generation","https://attacker.example/document-generation"]) {
+      const rejected=await generation.onRequest({env:{...env,NODE_ENV:"production",BETTER_AUTH_URL:"https://workspace.ghowlchoir.top"},request:{...productionRequest,url:target,
+        headers:{...productionRequest.headers,host:"workspace.ghowlchoir.top","x-forwarded-host":"workspace.ghowlchoir.top"}}});
+      assert.equal(rejected.status,404);
+      const publicError=await rejected.json();assert.equal(publicError.code,"NOT_FOUND");assert.equal(publicError.diagnostic,undefined);
+    }
     async function call(handler,action,body={},ticket,loggedIn=true){
       const url=new URL(env.BETTER_AUTH_URL+"/document-generation");url.searchParams.set("action",action);url.searchParams.set("version",version);
       if(ticket){url.searchParams.set("id",ticket);url.searchParams.set("index","0");}
@@ -52,7 +63,7 @@ test("Blob accepts deployment credentials supplied only through the Agent enviro
 test("chunk codec preserves every byte, rejects malformed and oversized data, and retains Web compatibility",async()=>{
   const bytes=Uint8Array.from({length:512*1024},(_,i)=>i%256);
   const packet={data:Buffer.from(bytes).toString("base64")};
-  const {request}=makersAgentContext({env:{BETTER_AUTH_URL:"https://workspace.ghowlchoir.top"},request:{url:"/document-generation?action=chunk",method:"POST",headers:{"Content-Type":"application/json"},body:packet}});
+  const {request}=makersAgentContext({env:{BETTER_AUTH_URL:"https://workspace.ghowlchoir.top"},request:{url:"/document-generation?action=chunk",method:"POST",headers:{Host:"workspace.ghowlchoir.top","Content-Type":"application/json"},body:packet}});
   assert.deepEqual(Uint8Array.from(await readMakersChunk(request)),bytes);
   const hybrid=makersAgentContext({request:{url:"https://workspace.ghowlchoir.top/document-generation",method:"POST",headers:new Headers({"Content-Type":"application/json"}),body:packet}});
   assert.deepEqual(Uint8Array.from(await readMakersChunk(hybrid.request)),bytes);
@@ -61,4 +72,11 @@ test("chunk codec preserves every byte, rejects malformed and oversized data, an
   for(const data of ["!invalid!","Zh==",Buffer.alloc(512*1024+1).toString("base64")]){
     await assert.rejects(readMakersChunk(new Request("https://test.test",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({data})})),{code:"INVALID_INPUT"});
   }
+});
+
+test("relative Agent URLs retain their actual host instead of adopting the configured workspace domain",async()=>{
+  const env={NODE_ENV:"production",BETTER_AUTH_URL:"https://workspace.ghowlchoir.top"};
+  const {request}=makersAgentContext({env,request:{url:"/document-generation?action=start",method:"POST",headers:{host:"preview.edgeone.dev",origin:env.BETTER_AUTH_URL,"content-type":"application/json"},body:{}}});
+  assert.equal(new URL(request.url).host,"preview.edgeone.dev");
+  await assert.rejects(requireMakersOfficer(request,env),{code:"NOT_FOUND",diagnostic:"DOCUMENT_AGENT_HOST_REJECTED"});
 });

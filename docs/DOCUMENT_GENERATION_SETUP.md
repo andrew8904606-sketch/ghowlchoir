@@ -62,3 +62,13 @@ CHOIR_DOCUMENT_MODEL=qwen3.5-flash
 错误界面区分“任务未启动”和“后台处理失败”，展示安全的步骤和问题编号，详情中的编号可对应Makers日志。重试区分行排版，桌面和手机均验证无横向溢出。更新需要重新部署前后端资源；使用新页面重新选择原件重试，不需要改模型名称。
 
 参考：[腾讯官方迁移说明](https://github.com/TencentEdgeOne/edgeone-makers-tools/blob/main/cursor/rules/makers-migration.mdc)。
+
+### Agent入口404的域名校验修复
+
+2026-10-29线上反馈：创建整理任务返回`NOT_FOUND`，Agent日志显示404、约3ms；同一资料的状态查询200只表示状态接口可访问。不带Cookie的空请求也返回404，因此本次拒绝发生在登录、上传记录查找和模型调用之前。
+
+Agent原来优先按`Host`请求头执行工作区域名白名单。代理转发后的Host未通过检查，会在鉴权前拒绝合法外部请求。现在按平台提供的绝对请求URL检查域名；相对Node URL按自身Host还原，不能用配置中的工作区域名替换实际预览域名。没有采用`X-Forwarded-Host`放行，也没有放宽全站域名白名单。
+
+回归覆盖：工作区URL加内部代理Host进入登录校验；有效会话通过同样的URL校验；预览或外部URL即使伪造Host和X-Forwarded-Host仍404。服务端失败日志现在附有安全的`diagnostic`原因代码，区分`DOCUMENT_AGENT_HOST_REJECTED`、`DOCUMENT_UPLOAD_OPERATION_MISSING`和资料缺失、权限拒绝；公开响应仍只返回通用404及问题编号，不泄露这些内部判断。
+
+更新代码需要推送并等待Makers自动部署成功。部署后刷新页面，在已有资料中重新选择同一份原件重试，不需要重新上传COS。本地通过不代表旧线上版本已经生效。

@@ -18,7 +18,14 @@ export function makersAgentContext(context) {
   if(typeof raw.headers.get==="function" && typeof raw.arrayBuffer==="function")return {request:raw,env};
   const headers=typeof raw.headers.get==="function"?new Headers(raw.headers):new Headers();
   if(typeof raw.headers.get!=="function")for(const [key,value] of Object.entries(raw.headers))if(value!==undefined)headers.set(key,Array.isArray(value)?value.join(key.toLowerCase()==="cookie"?"; ":", "):String(value));
-  let url;try{url=new URL(raw.url,env.BETTER_AUTH_URL);}catch{fail("DOCUMENT_AGENT_REQUEST_INVALID",503);}
+  let url;
+  try {
+    // An absolute platform request URL retains the browser-facing authority.
+    // A relative Node URL must use its own Host, never the configured site's
+    // origin: otherwise a preview request could be mistaken for production.
+    const base=headers.get("host")?`${env.NODE_ENV==="production"?"https":"http"}://${headers.get("host")}`:undefined;
+    url=new URL(raw.url,base);
+  }catch{fail("DOCUMENT_AGENT_REQUEST_INVALID",503);}
   if(!headers.has("host"))headers.set("host",url.host);
   let body=raw.body;
   if(body!==undefined && body!==null && !(body instanceof Uint8Array) && !(body instanceof ArrayBuffer) && typeof body!=="string" && typeof body.getReader!=="function") {
@@ -47,7 +54,11 @@ export function makersResources(env) {
   return runtimes.get(key);
 }
 export async function requireMakersOfficer(request,env) {
-  if(siteForHost(request.headers.get("host")||new URL(request.url).host,env)!=="workspace")fail("NOT_FOUND",404);
+  // Makers may rewrite Host to an internal gateway. The absolute request URL
+  // is authoritative for routing; forwarded headers cannot grant access.
+  if(siteForHost(new URL(request.url).host,env)!=="workspace"){
+    const error=new AccessError("NOT_FOUND",404);error.diagnostic="DOCUMENT_AGENT_HOST_REJECTED";throw error;
+  }
   const token=sessionToken(request.headers);if(!token)fail("LOGIN_REQUIRED",401);
   const actor=await makersResources(env).identity.session(token);
   if(!officerAllowed(actor)||actor.mode!=="live")fail("OFFICER_REQUIRED",403);

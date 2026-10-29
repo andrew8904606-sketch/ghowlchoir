@@ -1,11 +1,12 @@
 import { AccessError } from "./policy.mjs";
 import { randomUUID } from "node:crypto";
 export function safeError(error: unknown) {
-  const e = error as { status?: number; code?: string };
+  const e = error as { status?: number; code?: string; diagnostic?: string };
   const code = e.code || "SERVICE_UNAVAILABLE";
   const status = e.status || 503;
   const requestId = randomUUID();
-  if (status >= 500) console.error(JSON.stringify({ event: "workspace-request-failed", code, requestId }));
+  const diagnostic=typeof e.diagnostic==="string"&&/^DOCUMENT_[A-Z_]+$/.test(e.diagnostic)?e.diagnostic:undefined;
+  if (status >= 500 || diagnostic) console.error(JSON.stringify({ event: "workspace-request-failed", code, requestId, ...(diagnostic?{diagnostic}:{}) }));
   return Response.json(
     {
       code,
