@@ -84,11 +84,11 @@ export async function smallJson(request: Request) {
     return data;
   } catch { throw new AccessError("INVALID_INPUT", 400); }
 }
-export function sameOrigin(request: Request) {
+export function sameOrigin(request: Request, env = process.env) {
   const origin = request.headers.get("origin");
   const expected =
-    process.env.NODE_ENV === "production"
-      ? process.env.BETTER_AUTH_URL
+    env.NODE_ENV === "production"
+      ? env.BETTER_AUTH_URL
       : `http://${request.headers.get("host")}`;
   if (!origin || origin !== expected)
     throw new AccessError("INVALID_ORIGIN", 403);

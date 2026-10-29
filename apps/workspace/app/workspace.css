@@ -1054,11 +1054,16 @@ summary:focus-visible {
 }
 .processing-status h4 { margin: 0 0 12px; }
 .processing-status ol { margin: 0; padding: 0; list-style: none; }
-.processing-status li { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; }
+.processing-status ol > li { display: grid; grid-template-columns: minmax(120px, 200px) minmax(0, 1fr); gap: 16px; padding: 5px 0; }
 .processing-status p { margin: 12px 0 0; line-height: 1.7; }
 .processing-status a { display: inline-block; margin-top: 12px; }
-.generation-retry { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 14px; }
-.generation-retry label { flex: 1 1 220px; min-width: 0; }
-.generation-retry input { max-width: 100%; }
+.generation-retry { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 20px; max-width: 560px; }
+.generation-retry label { display: grid; gap: 8px; min-width: 0; font-weight: 600; }
+.generation-retry input { display: block; width: 100%; min-width: 0; padding: 8px; border: 1px solid #a8b4b9; border-radius: 6px; font: inherit; background: #fffdf7; }
+.generation-retry input::file-selector-button { margin-right: 10px; padding: 7px 10px; border: 1px solid #a8b4b9; border-radius: 4px; font: inherit; background: #eef2f4; color: var(--ink); cursor: pointer; }
+.generation-retry > button { justify-self: start; }
+.processing-error { margin-top: 16px; }
+.processing-error p { overflow-wrap: anywhere; }
+.processing-error details { font-size: 12px; }
 .processing-status details { margin-top: 12px; }
 .processing-status details li { display: list-item; margin-left: 18px; }

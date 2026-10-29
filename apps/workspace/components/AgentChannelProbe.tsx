@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { encodeDocumentChunk } from "../lib/document-generation-client";
 
 type Ticket = { id: string; conversation: string; filename: string; chunks: number; chunkBytes: number; expiresAt: number };
 type Receipt = { id: string; state: string; bytes?: number; receivedBytes?: number; totalBytes?: number; sections?: number; tables?: number; format?: string; code?: string; failedStage?: string };
@@ -25,9 +26,10 @@ const failures: Record<string, string> = {
 };
 function feedback(code: string) { return failures[code] || "本次处理未确认完成，请核对后台结果后再决定是否重试。"; }
 async function call(action: string, current: Ticket, body?: BodyInit, index?: number) {
+  if(action==="chunk"&&body instanceof Blob)body=await encodeDocumentChunk(body);
   const query = new URLSearchParams({ action, id: current.id, ...(index === undefined ? {} : { index: String(index) }) });
   const response = await fetch(`/document-channel?${query}`, { method: "POST", headers: {
-    "Makers-Conversation-Id": current.conversation, ...(body ? { "Content-Type": "application/octet-stream" } : {}),
+    "Makers-Conversation-Id": current.conversation, ...(body ? { "Content-Type": action==="chunk"?"application/json":"application/octet-stream" } : {}),
   }, body });
   if (!response.ok) { const data = await response.json().catch(() => ({})); throw Error(data.code || `HTTP_${response.status}`); }
   return response.status === 204 ? null : response.json();

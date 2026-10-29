@@ -15,6 +15,11 @@ export function generationMessage(job) {
 }
 export function generationFailure(code) {
   return ({ DOCUMENT_MODEL_NOT_CONFIGURED: "请联系管理员配置百炼服务后重试。",
+    SERVICE_UNAVAILABLE:"自动整理服务暂时不可用，原件已保存。请稍后重试。",
+    DOCUMENT_AGENT_REQUEST_INVALID:"解析服务的请求接口不兼容，请联系管理员核对部署版本。",
+    DOCUMENT_AGENT_STORAGE_NOT_CONFIGURED:"解析服务未取得资料库配置，请联系管理员核对部署环境。",
+    DOCUMENT_AGENT_BODY_UNSUPPORTED:"解析服务未能识别传输数据，请刷新页面后重新选择原件。",
+    DOCUMENT_CHANNEL_NETWORK:"文件整理连接中断，请核对处理状态后重试。",
     DOCUMENT_NO_READABLE_TEXT: "未提取到可读文字；扫描件和图片型 PDF 暂不支持。",
     DOCUMENT_PASSWORD_REQUIRED: "请先解除文件密码保护。", DOCUMENT_ENCODING_UNSUPPORTED: "请将文本保存为 UTF-8 后重试。",
     DOCUMENT_FORMAT_UNSUPPORTED: "当前支持文字型 PDF、DOCX、DOC、XLSX、TXT 和 Markdown。",

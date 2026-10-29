@@ -11,6 +11,7 @@ import { createCosFixture } from "./helpers/cos-fixture.mjs";
 import { largeTextPdf } from "./helpers/large-text-pdf.mjs";
 import { fixtureDocumentModel } from "./helpers/document-model.mjs";
 import { createDocumentGeneration } from "../apps/workspace/lib/document-generation.mjs";
+import { readMakersChunk } from "../apps/workspace/lib/makers-agent.mjs";
 const root = process.cwd(), base = "http://127.0.0.1:4184";
 await mkdir(".qa/screenshots", { recursive: true });
 const fixture = await mkdtemp(path.join(root, ".qa/library-http-"));
@@ -35,7 +36,7 @@ try {
   assert(ready, logs.slice(-3000));
   browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : process.platform === "win32" ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : undefined) });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
-  let generationModelFailure=false;
+  let generationModelFailure=false,generationUnavailable=false;
   const protocolModel=fixtureDocumentModel();
   const generationService=createDocumentGeneration({store,repo,model:{model:protocolModel.model,async complete(input){
     if(generationModelFailure){generationModelFailure=false;throw Object.assign(new Error("controlled provider failure"),{code:"DOCUMENT_MODEL_RATE_LIMIT",status:503});}
@@ -43,13 +44,14 @@ try {
   }}});
   await context.route(base+"/document-generation?**",async route=>{
     try {
+      if(generationUnavailable){generationUnavailable=false;await route.fulfill({status:503,json:{code:"SERVICE_UNAVAILABLE",requestId:"12345678-1234-4234-8234-123456789abc"}});return;}
       const request=route.request(),url=new URL(request.url()),version=url.searchParams.get("version"),id=url.searchParams.get("id"),action=url.searchParams.get("action");
       const headers=await request.allHeaders();
       const token=/choir-session=([^;]+)/.exec(headers.cookie||"")?.[1];
       const actor=await identity.session(token),reauthorize=()=>identity.session(token);
       let result;
       if(action==="start")result=await generationService.start(actor,{version,conversation:request.headers()["makers-conversation-id"]},reauthorize);
-      else if(action==="chunk")result=await generationService.receive(actor,{version,id,index:Number(url.searchParams.get("index")),data:new Uint8Array(request.postDataBuffer())});
+      else if(action==="chunk")result=await generationService.receive(actor,{version,id,index:Number(url.searchParams.get("index")),data:await readMakersChunk(new Request(request.url(),{method:"POST",headers,body:request.postDataBuffer()}))});
       else result=await generationService.finish(actor,{version,id},reauthorize);
       await route.fulfill({json:result});
     }catch(error){await route.fulfill({status:error.status||503,json:{code:error.code||"TEST_GENERATION_ERROR"}});}
@@ -193,10 +195,26 @@ try {
   await page.getByRole("button", { name: "知道了", exact: true }).click();
   // A provider failure and a wrong-file retry must preserve the source, then recover.
   generationModelFailure=true;
+  generationUnavailable=true;
   const retrySource=Buffer.from("CHANNEL-731，排练时间10月29日。"),retryFile={name:"重试验证.txt",mimeType:"text/plain",buffer:retrySource};
   await page.goto(base+"/admin/resources");
   await page.getByLabel("选择文件",{exact:true}).setInputFiles(retryFile);
   await page.getByRole("button",{name:"上传",exact:true}).click();
+  await page.getByText("自动整理未能启动，原件已保存。",{exact:true}).waitFor();
+  await page.getByRole("alert").getByText("自动整理服务暂时不可用",{exact:false}).waitFor();
+  await page.getByText("查看问题详情",{exact:true}).click();
+  await page.getByText("问题编号：12345678-1234-4234-8234-123456789abc",{exact:true}).waitFor();
+  await page.setViewportSize({width:1440,height:1000});
+  await page.evaluate(()=>{document.activeElement?.blur();window.scrollTo(0,0);});
+  assert.equal(await page.locator(".workspace-shell").count(),1);
+  await page.getByLabel("文件处理状态",{exact:true}).screenshot({path:".qa/screenshots/generation-start-failed-desktop.png"});
+  const fileBox=await page.getByLabel("选择原件以重试",{exact:true}).boundingBox(),retryBox=await page.getByRole("button",{name:"重新解析并生成",exact:true}).boundingBox();
+  assert(retryBox.y>=fileBox.y+fileBox.height,"retry button should be below the file input");
+  await page.setViewportSize({width:390,height:844});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.getByLabel("文件处理状态",{exact:true}).screenshot({path:".qa/screenshots/generation-start-failed-mobile.png"});
+  await page.getByLabel("选择原件以重试",{exact:true}).setInputFiles(retryFile);
+  await page.getByRole("button",{name:"重新解析并生成",exact:true}).click();
   await page.getByText("自动整理未完成，原件已保留。",{exact:true}).waitFor();
   await page.getByRole("alert").getByText("百炼请求受到限流",{exact:false}).waitFor();
   await page.getByLabel("选择原件以重试",{exact:true}).setInputFiles({...retryFile,buffer:Buffer.alloc(retrySource.length,65)});

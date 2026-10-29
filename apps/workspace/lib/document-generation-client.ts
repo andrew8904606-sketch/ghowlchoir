@@ -1,4 +1,17 @@
 import { DOCUMENT_FORMATS } from "./document-generation-state.mjs";
+export class DocumentGenerationError extends Error {
+  constructor(public code:string,public stage:string,public requestId?:string,public httpStatus?:number){super(code);}
+}
+export async function generationResponseError(response:Response,stage:string) {
+  const data=await response.json().catch(()=>({}));
+  return new DocumentGenerationError(typeof data.code==="string"&&/^[A-Z][A-Z0-9_]{0,79}$/.test(data.code)?data.code:`HTTP_${response.status}`,stage,
+    typeof data.requestId==="string"&&/^[a-f0-9-]{36}$/.test(data.requestId)?data.requestId:undefined,response.status);
+}
+export async function encodeDocumentChunk(blob:Blob) {
+  const bytes=new Uint8Array(await blob.arrayBuffer());let text="";
+  for(let offset=0;offset<bytes.length;offset+=32768)text+=String.fromCharCode(...bytes.subarray(offset,offset+32768));
+  bytes.fill(0);return JSON.stringify({data:btoa(text)});
+}
 export async function uploadContentHash(file:File,filename:string) {
   if(file.size>100*1024*1024 || !DOCUMENT_FORMATS.includes(filename.split(".").at(-1)?.toLowerCase()||""))return undefined;
   const source=new Uint8Array(await file.arrayBuffer());
@@ -8,16 +21,18 @@ export async function uploadContentHash(file:File,filename:string) {
 export async function deliverForGeneration({file,version,onProgress,onReceived}:{file:File;version:string;onProgress:(percent:number)=>void;onReceived:()=>void}) {
   async function call(action:string,id?:string,body?:BodyInit,index?:number) {
     const query=new URLSearchParams({action,version,...(id?{id}:{}),...(index===undefined?{}:{index:String(index)})});
-    const response=await fetch(`/document-generation?${query}`,{method:"POST",headers:{"Makers-Conversation-Id":version,
-      "Content-Type":action==="start"?"application/json":"application/octet-stream"},body});
-    if(!response.ok){const data=await response.json().catch(()=>({}));throw Error(data.code||`HTTP_${response.status}`);}
+    let response;
+    try {response=await fetch(`/document-generation?${query}`,{method:"POST",headers:{"Makers-Conversation-Id":version,
+      "Content-Type":"application/json"},body});}
+    catch{throw new DocumentGenerationError("DOCUMENT_CHANNEL_NETWORK",action);}
+    if(!response.ok)throw await generationResponseError(response,action);
     return response.json();
   }
   const ticket=await call("start",undefined,"{}");
   if(ticket.complete)return;
   if(typeof ticket.id!=="string"||ticket.chunkBytes!==524288||ticket.chunks!==Math.ceil(file.size/524288))throw Error("DOCUMENT_SOURCE_MISMATCH");
   for(let index=0;index<ticket.chunks;index++) {
-    await call("chunk",ticket.id,file.slice(index*ticket.chunkBytes,Math.min(file.size,(index+1)*ticket.chunkBytes)),index);
+    await call("chunk",ticket.id,await encodeDocumentChunk(file.slice(index*ticket.chunkBytes,Math.min(file.size,(index+1)*ticket.chunkBytes))),index);
     onProgress(Math.round((index+1)*100/ticket.chunks));
   }
   onReceived();

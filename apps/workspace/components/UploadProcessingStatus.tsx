@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { Resource } from "../lib/resources";
 import { generationActive, generationFailure, generationMessage } from "../lib/document-generation-state.mjs";
-import { deliverForGeneration } from "../lib/document-generation-client";
+import { deliverForGeneration, DocumentGenerationError, generationResponseError } from "../lib/document-generation-client";
 
 type Generation = NonNullable<Resource["generation"]>;
 export default function UploadProcessingStatus({resourceId,version,generation,autoStartFile,showChannelProbe=false,onResourceChanged,onTransferChange}:{
@@ -11,6 +11,7 @@ export default function UploadProcessingStatus({resourceId,version,generation,au
 }) {
   const [job,setJob]=useState<Generation>(generation||{state:"not_started"});
   const [file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(false),[progress,setProgress]=useState(0),[handedOff,setHandedOff]=useState(false),[problem,setProblem]=useState("");
+  const [failureInfo,setFailureInfo]=useState<DocumentGenerationError|null>(null);
   const started=useRef<string|null>(null),running=useRef(false),alive=useRef(true),changed=useRef(onResourceChanged);
   changed.current=onResourceChanged;
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
@@ -26,29 +27,29 @@ export default function UploadProcessingStatus({resourceId,version,generation,au
   },[busy,handedOff]);
   async function refresh() {
     const response=await fetch(`/api/resources/${resourceId}/generation`,{cache:"no-store"});
-    if(!response.ok)throw Error(`HTTP_${response.status}`);
+    if(!response.ok)throw await generationResponseError(response,"status");
     const {item}=await response.json();
-    if(alive.current){setJob(item.generation||{state:"not_started"});changed.current?.(item);if(item.generation?.state==="complete")setProblem("");}
+    if(alive.current){setJob(item.generation||{state:"not_started"});changed.current?.(item);if(item.generation?.state==="complete"){setProblem("");setFailureInfo(null);}}
     return item as Resource;
   }
   useEffect(()=>{
     if(!generationActive(job.state))return;
     let stopped=false,timer:ReturnType<typeof setTimeout>;
     async function poll(){try{const item=await refresh();if(!stopped&&generationActive(item.generation?.state))timer=setTimeout(poll,3000);}
-      catch{if(!stopped){setProblem("DOCUMENT_STATUS_UNAVAILABLE");timer=setTimeout(poll,10000);}}}
+      catch(error){if(!stopped){setProblem("DOCUMENT_STATUS_UNAVAILABLE");setFailureInfo(error instanceof DocumentGenerationError?error:new DocumentGenerationError("DOCUMENT_STATUS_UNAVAILABLE","status"));timer=setTimeout(poll,10000);}}}
     timer=setTimeout(poll,1500);
     return()=>{stopped=true;clearTimeout(timer);};
   },[job.state,resourceId,version]);
   async function start(source:File) {
     if(!version||running.current)return;
-    running.current=true;setBusy(true);setHandedOff(false);setProgress(0);setProblem("");setJob({state:"receiving"});
+    running.current=true;setBusy(true);setHandedOff(false);setProgress(0);setProblem("");setFailureInfo(null);setJob({state:"receiving"});
     try {
       await deliverForGeneration({file:source,version,onProgress:value=>{if(alive.current)setProgress(value);},
         onReceived:()=>{if(alive.current){setHandedOff(true);setJob({state:"parsing"});}}});
       await refresh();
     } catch(error) {
       let item:Resource|undefined;try{item=await refresh();}catch{}
-      if(alive.current&&item?.generation?.state!=="complete")setProblem((error as Error).message);
+      if(alive.current&&item?.generation?.state!=="complete"){setProblem((error as Error).message);if(error instanceof DocumentGenerationError)setFailureInfo(error);}
     } finally {running.current=false;if(alive.current)setBusy(false);}
   }
   useEffect(()=>{
@@ -58,7 +59,8 @@ export default function UploadProcessingStatus({resourceId,version,generation,au
   const received=handedOff||["parsing","generating","saving","complete"].includes(job.state);
   const parsed=["generating","saving","complete"].includes(job.state)||job.sections!==undefined;
   const retryable=!!version&&!busy&&(!active||job.state==="receiving")&&!["complete","unsupported"].includes(job.state);
-  const code=job.code||problem;
+  const code=problem||job.code;
+  const connectionFailed=!!problem&&!active&&!complete;
   return <section className="processing-status" aria-label="文件处理状态">
     <h4>文件处理状态</h4>
     <ol>
@@ -66,14 +68,16 @@ export default function UploadProcessingStatus({resourceId,version,generation,au
       <li><span>内容解析</span><span>{parsed?"已完成":job.state==="parsing"?"进行中":job.state==="receiving"?`交付文件 ${progress}%`:job.state==="failed"?"未完成":"尚未启动"}</span></li>
       <li><span>摘要与关键词</span><span>{complete?"已保存":job.state==="generating"?"生成中":job.state==="saving"?"保存中":job.state==="failed"?"失败":"尚未生成"}</span></li>
     </ol>
-    <p role="status" aria-live="polite">{generationMessage(job)}</p>
+    <p role="status" aria-live="polite">{connectionFailed&&job.state==="waiting_file"?"自动整理未能启动，原件已保存。":generationMessage(job)}</p>
     {!version&&<p>历史上传未登记解析任务，需重新上传原件以启用自动整理。</p>}
     {received&&active&&<p>文件已交付后台；可返回资料页查询结果，无需等待模型返回。任务中断时会提示重试。</p>}
-    {code&&<p className="form-error" role="alert">{generationFailure(code)}（问题代码：{code}）</p>}
+    {code&&<div className="processing-error"><p className="form-error" role="alert">{generationFailure(code)}</p>
+      <details><summary>查看问题详情</summary><p>问题代码：{code}</p>{failureInfo?.stage&&<p>失败步骤：{({start:"创建整理任务",chunk:"交付原件",finish:"后台处理",status:"查询状态"} as Record<string,string>)[failureInfo.stage]||"处理文件"}</p>}
+        {failureInfo?.requestId&&<p>问题编号：{failureInfo.requestId}</p>}</details></div>}
     {job.readingIssues?.length? <details><summary>阅读时发现 {job.readingIssues.length} 个待核对问题</summary><ul>{job.readingIssues.map((issue,index)=><li key={index}>{issue}</li>)}</ul></details>:null}
     {retryable&&<div className="generation-retry"><label>选择原件以重试<input type="file" accept=".pdf,.docx,.doc,.xlsx,.txt,.md" onChange={event=>setFile(event.target.files?.[0]||null)}/></label>
       <button type="button" className="small-button" disabled={!file} onClick={()=>{if(file)void start(file);}}>重新解析并生成</button></div>}
-    {active&&<button type="button" className="small-button" onClick={()=>void refresh().catch(()=>setProblem("DOCUMENT_STATUS_UNAVAILABLE"))}>刷新处理状态</button>}
+    {active&&<button type="button" className="small-button" onClick={()=>void refresh().catch(error=>{setProblem("DOCUMENT_STATUS_UNAVAILABLE");setFailureInfo(error instanceof DocumentGenerationError?error:new DocumentGenerationError("DOCUMENT_STATUS_UNAVAILABLE","status"));})}>刷新处理状态</button>}
     {showChannelProbe&&<Link href="/admin/agent-channel">独立解析验证 →</Link>}
   </section>;
 }

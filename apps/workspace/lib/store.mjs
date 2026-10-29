@@ -21,13 +21,16 @@ export function createStore(env = process.env) {
   const dir = path.resolve(
     /* turbopackIgnore: true */ env.CHOIR_LOCAL_DATA || path.join(/* turbopackIgnore: true */ process.cwd(), ".local", "makers-data"),
   );
+  const explicit=env.MAKERS_PROJECT_ID&&env.MAKERS_API_TOKEN;
+  const projectId=explicit?env.MAKERS_PROJECT_ID:env.PAGES_PROJECT_ID;
+  const token=explicit?env.MAKERS_API_TOKEN:env.PAGES_BLOB_DEPLOY_CREDENTIAL;
   const remote = local
     ? null
-    : env.MAKERS_PROJECT_ID && env.MAKERS_API_TOKEN
+    : projectId && token
       ? getStore({
           name: env.MAKERS_STORE_NAME || "choir-private-v1",
-          projectId: env.MAKERS_PROJECT_ID,
-          token: env.MAKERS_API_TOKEN,
+          projectId,
+          token,
           consistency: "strong",
         })
       : getStore(env.MAKERS_STORE_NAME || "choir-private-v1");

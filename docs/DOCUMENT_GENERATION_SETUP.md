@@ -3,7 +3,7 @@
 ## 已接入的路径
 
 1. 浏览器为支持整理、且不超过100MiB的文件计算SHA-256，在上传授权的小JSON中登记。原件仍按原流程直传COS、发布资料，不经过Next云函数正文。
-2. 保存成功后，上传页自动把浏览器手中的同一份原件按512KiB分段交给独立Makers Agent `/document-generation`。每次上传的UUID既是文件版本标识，也是Makers会话标识。没有COS GET，没有额外COS副本。
+2. 保存成功后，上传页自动把浏览器手中的同一份原件按512KiB分段交给独立Makers Agent `/document-generation`。为兼容Makers已解析的正文，分段以JSON/base64传输，512KiB原始数据对应约683KiB请求正文；每次上传的UUID既是文件版本标识，也是Makers会话标识。没有COS GET，没有额外COS副本。
 3. Agent核对登记的内容哈希，提取文字并检查是否可读。PDF使用PDF.js，DOCX使用Mammoth，DOC使用anydoc-wasm，XLSX使用ExcelJS；Office输出为Markdown。只在任务内存保存原件和提取正文。
 4. 百炼执行有界工具循环：检查目录与质量、完整读取、必要时重解析；正文和表格共享读取覆盖，已完整读过的内容不重复提供。最多32轮、96次工具调用、2次重解析；已用尽的读取和检查工具不再提供，工具全部用尽后禁用调用、要求输出JSON。兼容接口将整数参数写成规范数字字符串时会转为整数，仍检查范围。
 5. 服务端校验完整读取、输出结构、关键词数量、加密存储预算。无效或超预算输出最多获得两次修正机会，不截断节目单或静默跳过未读材料。摘要、自动关键词与阅读问题以文件版本绑定写入加密Blob。
@@ -52,3 +52,13 @@ CHOIR_DOCUMENT_MODEL=qwen3.5-flash
 私有验收还使用真实生产Agent处理器、真实百炼模型和提供的DOCX/DOC/XLSX及人工8MiB文字PDF，结果只写入隔离的本地加密存储，不访问正式COS或Blob。该测试不代替部署验证。
 
 参考：[Makers Agents快速开始](https://pages.edgeone.ai/zh/document/agents-quick-start)、[普通Agent处理器](https://pages.edgeone.ai/zh/document/framework-agent)、[COS数据校验](https://www-sg.tencentcloud.com/document/product/436/32467)。
+
+## Makers 入口兼容修复
+
+线上曾在鉴权前返回`SERVICE_UNAVAILABLE`，同时独立解析入口也失败。官方迁移示例使用普通请求头对象、已解析的正文和`context.env`；原来的本地测试仅构造标准Web Request和进程环境，未覆盖这些差异。现在两个入口共用适配层，兼容两种请求形式，按请求环境建立Blob、账号和模型依赖，不修改进程全局变量。
+
+新增生产处理器测试直接传入Makers对象形式：匿名返回401，合法会话可接收、解析、生成并保存；配置只放在`context.env`中。JSON/base64分段覆盖全部字节值，保留原始二进制兼容路径，并检查长度与编码。Blob也显式接受运行环境提供的项目ID和部署凭证，不要求把服务端凭证暴露给浏览器。
+
+错误界面区分“任务未启动”和“后台处理失败”，展示安全的步骤和问题编号，详情中的编号可对应Makers日志。重试区分行排版，桌面和手机均验证无横向溢出。更新需要重新部署前后端资源；使用新页面重新选择原件重试，不需要改模型名称。
+
+参考：[腾讯官方迁移说明](https://github.com/TencentEdgeOne/edgeone-makers-tools/blob/main/cursor/rules/makers-migration.mdc)。
