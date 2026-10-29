@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { store } from "./store.mjs";
 import { AccessError } from "./policy.mjs";
 import { effectiveKeywords } from "./library-search.mjs";
+import { generationActive } from "./document-generation-state.mjs";
 export function createRepository(s) {
   const missingKey = (id, storageKey) => "missing/" + id + "/" + createHash("sha256").update(storageKey).digest("hex");
   const valid = (id) => {
@@ -15,6 +16,17 @@ export function createRepository(s) {
       const r = await s.get("resources/" + id);
       if (!r) return null;
       if (r.storageKey && await s.get(missingKey(id, r.storageKey))) return null;
+      if (r.documentVersion) {
+        const result = await s.get("document-results/" + r.documentVersion);
+        if (result?.state === "complete" && result.resourceId === r.id && result.sourceSha256 === r.sha256) {
+          r.summary = result.summary; r.automaticKeywords = result.automaticKeywords;
+          r.generation = { state:"complete", completedAt:result.completedAt, ...result.counts, readingIssues:result.readingIssues };
+        } else {
+          const job = await s.get("document-jobs/" + r.documentVersion);
+          r.generation = job?.resourceId === r.id ? {state:generationActive(job.state) && job.deadline<Date.now()?"interrupted":job.state,
+            code:job.code,updated:job.updated,sections:job.sections,tables:job.tables,textBytes:job.textBytes} : (r.generationInitial || {state:"waiting_file"});
+        }
+      }
       const edits = await Promise.all((await s.list("keyword-edits/" + id)).map(k => s.get(k)));
       r.keywordItems = effectiveKeywords(r, edits.filter(Boolean));
       r.keywords = r.keywordItems.map(w => w.value);
@@ -74,6 +86,10 @@ export function createRepository(s) {
         throw new AccessError("FILE_CHANGED", 409);
       // Manual keywords live in separate objects and are never rewritten by an upload.
       await s.put("resources/" + id, { ...current, ...metadata, automaticKeywords: [], lastAccessedAt: null });
+      if(current.documentVersion && current.documentVersion!==metadata.documentVersion) {
+        await s.delete("document-results/"+current.documentVersion).catch(()=>{});
+        await s.delete("document-jobs/"+current.documentVersion).catch(()=>{});
+      }
     },
     async editKeyword(id, edit) {
       id = valid(id);
@@ -109,6 +125,10 @@ export function createRepository(s) {
       await this.audit(actorId, id, "delete", "allowed");
       // Permanent per-resource deletion wins over late upload completion.
       await s.put("withdrawals/" + id, { deleted: true, storageKey: expectedKey, actorId, at: new Date().toISOString() });
+      if(current.documentVersion) {
+        await s.delete("document-results/"+current.documentVersion).catch(()=>{});
+        await s.delete("document-jobs/"+current.documentVersion).catch(()=>{});
+      }
     },
     async recordAccess(id, at = new Date().toISOString()) {
       await s.put("access/" + valid(id), { at });

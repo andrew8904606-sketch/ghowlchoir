@@ -26,6 +26,7 @@ export default async function Workspace({
   const path = segments.join("/");
   const list = (await resourcesFor(actor)).map(publicMetadata);
   const review = actor.mode === "review";
+  const showChannelProbe = !review && actor.admin && process.env.CHOIR_AGENT_CHANNEL_PROBE === "1";
   const nav = [
     ["", "工作台", "⌂"],
     ["library", "资料档案", "▤"],
@@ -80,7 +81,7 @@ export default async function Workspace({
           <a href="/library">查看全部 ↗</a>
         </div>
         <Library
-          resources={list.slice(0, 3)} compact
+          resources={list.slice(0, 3)} compact showChannelProbe={showChannelProbe}
         />
       </>
     );
@@ -105,6 +106,7 @@ export default async function Workspace({
               : list
           }
           scores={score}
+          showChannelProbe={showChannelProbe}
         />
       </>
     );
@@ -173,7 +175,7 @@ export default async function Workspace({
     kicker = "资料管理 / ADMIN";
     body = (
       <>
-        <ResourceAdmin />
+        <ResourceAdmin showChannelProbe={showChannelProbe} />
       </>
     );
   } else notFound();

@@ -1,0 +1,109 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID,createHash } from "node:crypto";
+import {mkdtemp,readFile,rm} from "node:fs/promises";
+import {tmpdir} from "node:os";
+import path from "node:path";
+import {createStore} from "../apps/workspace/lib/store.mjs";
+import {createRepository} from "../apps/workspace/lib/repository.mjs";
+import {createDocumentGeneration} from "../apps/workspace/lib/document-generation.mjs";
+import {generateDocumentMetadata} from "../apps/workspace/lib/document-generator.mjs";
+import {extractDocumentText} from "../apps/workspace/lib/document-text.mjs";
+import {documentBudget,encryptedRecordBytes} from "../apps/workspace/lib/document-budget.mjs";
+import {createDocumentModel} from "../apps/workspace/lib/document-model.mjs";
+import {fixtureDocumentModel} from "./helpers/document-model.mjs";
+const actor={id:"actor-a",mode:"live",active:true,isOfficer:true,department:"all",validUntil:"2099-01-01"};
+async function setup(model=fixtureDocumentModel()) {
+  const entries=new Map(),store={get:async k=>structuredClone(entries.get(k)||null),put:async(k,v)=>{entries.set(k,structuredClone(v));},delete:async k=>{entries.delete(k);},list:async prefix=>[...entries.keys()].filter(k=>k.startsWith(prefix+"/"))};
+  const repo=createRepository(store),version=randomUUID(),data=new TextEncoder().encode("内容标记 CHANNEL-731，活动日期10月29日。"),id=randomUUID();
+  const sha256=createHash("sha256").update(data).digest("hex"),resource={id,filename:"test.txt",bytes:data.length,department:"all",storageKey:`archives/${version}.txt`,documentVersion:version,sha256,generationInitial:{state:"waiting_file"},updated:new Date().toISOString()};
+  await repo.reserve(resource);await repo.publish(id,actor.id);
+  await store.put("operations/"+version,{type:"cos-upload",resourceId:id,filename:resource.filename,bytes:data.length,sha256,publishedKey:resource.storageKey});
+  const service=createDocumentGeneration({store,repo,model});
+  return {entries,store,repo,version,data,id,resource,service,model};
+}
+async function deliver(f) {
+  const ticket=await f.service.start(actor,{version:f.version,conversation:f.version},async()=>actor);
+  await f.service.receive(actor,{version:f.version,id:ticket.id,index:0,data:f.data});return ticket;
+}
+test("complete generation uses the parsed source once, commits version-bound metadata and cleans task records",async()=>{
+  const f=await setup();await f.repo.editKeyword(f.id,{value:"人工备注"});const ticket=await deliver(f);
+  await Promise.all([f.service.finish(actor,{version:f.version,id:ticket.id}),f.service.finish(actor,{version:f.version,id:ticket.id})]);
+  const item=await f.repo.get(f.id);
+  assert.equal(item.generation.state,"complete");assert.match(item.summary,/CHANNEL-731/);
+  assert.deepEqual(item.keywords,["CHANNEL-731","人工备注"]);assert.equal(f.model.requests,3);
+  assert.equal(await f.store.get("document-jobs/"+f.version),null);
+  const result=await f.store.get("document-results/"+f.version);
+  assert(encryptedRecordBytes(result)<=result.budget.maxBytes);assert(!JSON.stringify(result).includes("活动日期"));
+  assert.deepEqual(await f.service.start(actor,{version:f.version,conversation:f.version},async()=>actor),{complete:true});
+  assert.equal(f.model.requests,3);
+});
+test("wrong source and blank text fail before model calls; an explicit retry can complete",async()=>{
+  const f=await setup(),ticket=await f.service.start(actor,{version:f.version,conversation:f.version},async()=>actor);
+  await assert.rejects(f.service.receive({...actor,id:"other"},{version:f.version,id:ticket.id,index:0,data:f.data}),{code:"NOT_FOUND"});
+  await f.service.receive(actor,{version:f.version,id:ticket.id,index:0,data:new Uint8Array(f.data.length).fill(65)});
+  await assert.rejects(f.service.finish(actor,{version:f.version,id:ticket.id}),{code:"DOCUMENT_SOURCE_MISMATCH"});
+  assert.equal(f.model.requests,0);assert.equal((await f.repo.get(f.id)).generation.state,"failed");
+  const retry=await deliver(f);await f.service.finish(actor,{version:f.version,id:retry.id});assert.equal((await f.repo.get(f.id)).generation.state,"complete");
+  await assert.rejects(extractDocumentText({filename:"blank.txt",data:new TextEncoder().encode(" \n ")}),{code:"DOCUMENT_NO_READABLE_TEXT"});
+});
+test("old jobs cannot publish onto a replacement or resurrect a deleted resource",async()=>{
+  for(const remove of [false,true]) {
+    let reached,proceed;const arrived=new Promise(r=>reached=r),gate=new Promise(r=>proceed=r);
+    const f=await setup(fixtureDocumentModel({onFinal:async()=>{reached();await gate;}})),ticket=await deliver(f);
+    const job=f.service.finish(actor,{version:f.version,id:ticket.id});await arrived;
+    if(remove)await f.repo.removeConfirmed(f.id,f.resource.storageKey,actor.id);
+    else await f.repo.replace(f.id,f.resource.storageKey,{storageKey:"archives/new.txt",documentVersion:randomUUID(),sha256:"new",summary:"",generationInitial:{state:"waiting_file"}});
+    proceed();await assert.rejects(job);
+    assert.equal(await f.store.get("document-results/"+f.version),null);assert.equal(await f.store.get("document-jobs/"+f.version),null);
+    const item=await f.repo.get(f.id);if(remove)assert.equal(item,null);else assert.equal(item.summary,"");
+  }
+});
+test("budgets grow with extracted text and count encryption overhead, capped at 100KiB",()=>{
+  assert(documentBudget(10).maxBytes<documentBudget(10000).maxBytes);
+  assert.equal(documentBudget(4*1024*1024).maxBytes,100*1024);
+  assert(encryptedRecordBytes({text:"中文"})>Buffer.byteLength(JSON.stringify({text:"中文"})));
+});
+test("budget byte measurement matches the actual encrypted Blob envelope",async()=>{
+  const directory=await mkdtemp(path.join(tmpdir(),"choir-budget-"));
+  try {
+    const store=createStore({NODE_ENV:"test",CHOIR_STORAGE:"local",CHOIR_LOCAL_DATA:directory,BETTER_AUTH_SECRET:randomUUID()+randomUUID()});
+    for(const text of ["中文摘要🎵","a".repeat(10000)]) {
+      const record={summary:text,keywords:["演出"]};await store.put("test/result",record);
+      assert.equal(Buffer.byteLength(await readFile(path.join(directory,"test/result.json"))),encryptedRecordBytes(record));
+    }
+  }finally{await rm(directory,{recursive:true,force:true});}
+});
+test("unfinished reading and oversize output never become a completed result",async()=>{
+  const source=new TextEncoder().encode("不可跳过的事实"),document=await extractDocumentText({filename:"test.txt",data:source});
+  const final=async()=>({message:{content:JSON.stringify({summary:"摘要",keywords:[],reading_issues:[]})},usage:{}});
+  await assert.rejects(generateDocumentMetadata({filename:"test.txt",source,document,model:{complete:final},budget:documentBudget(10)}),{code:"DOCUMENT_READ_INCOMPLETE"});
+  const second=new TextEncoder().encode("不可截断的事实"),parsed=await extractDocumentText({filename:"test.txt",data:second});
+  await assert.rejects(generateDocumentMetadata({filename:"test.txt",source:second,document:parsed,model:fixtureDocumentModel(),budget:documentBudget(10),fits:()=>false}),{code:"DOCUMENT_OUTPUT_BUDGET"});
+  assert(second.every(byte=>byte===0));
+});
+test("provider failures expose only safe codes and bounded bodies",async()=>{
+  const model=createDocumentModel({env:{DASHSCOPE_API_KEY:"private-test-key"},fetchImpl:async()=>new Response("do-not-reflect-private-provider-body",{status:401})});
+  await assert.rejects(model.complete({messages:[],tools:[],maxTokens:10}),{code:"DOCUMENT_MODEL_AUTH"});
+});
+
+test("canonical numeric arguments work and exhausted reading/repair tools force final output",async()=>{
+  let round=0;
+  const source=new TextEncoder().encode("有少量文字的文件"),document=await extractDocumentText({filename:"test.txt",data:source});
+  const script=[["inspect_document",{}],["read_document",{section:"all",limit:"12000"}],
+    ["reparse_document",{mode:"default"}],["read_document",{section:"all",limit:"12000"}],
+    ["reparse_document",{mode:"default"}],["read_document",{section:"all",limit:"12000"}]];
+  const model={async complete({tools}) {
+    if(round===2)assert.deepEqual(tools.map(t=>t.function.name),["reparse_document"]);
+    if(round===6){assert.deepEqual(tools,[]);return {message:{content:JSON.stringify({summary:"少量文字",keywords:["文字"],reading_issues:[]})},usage:{}};}
+    const [name,args]=script[round++];
+    return {message:{tool_calls:[{id:"step_"+round,type:"function",function:{name,arguments:JSON.stringify(args)}}]},usage:{}};
+  }};
+  const result=await generateDocumentMetadata({filename:"test.txt",source,document,model,budget:documentBudget(100)});
+  assert.equal(result.usage.reparses,2);assert.equal(result.usage.rounds,7);
+  let payload;
+  const provider=createDocumentModel({env:{DASHSCOPE_API_KEY:"test"},fetchImpl:async(_,options)=>{
+    payload=JSON.parse(options.body);return Response.json({choices:[{message:{content:"{}"},finish_reason:"stop"}]});
+  }});
+  await provider.complete({messages:[],tools:[],maxTokens:10});assert.equal(payload.tool_choice,"none");assert.equal(payload.tools,undefined);
+});

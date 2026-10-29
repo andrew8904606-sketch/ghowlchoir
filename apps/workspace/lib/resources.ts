@@ -24,6 +24,9 @@ export type Resource = {
   allowedUsers?: string[];
   updated: string;
   uploadState?: string;
+  source?: string;
+  documentVersion?: string;
+  generation?: { state:string; code?:string; updated?:string; completedAt?:string; sections?:number; tables?:number; textBytes?:number; readingIssues?:string[] };
   transferBlocked?: boolean;
   sourceMissing?: boolean;
   keywords?: string[];

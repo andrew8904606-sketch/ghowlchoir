@@ -1,0 +1,14 @@
+// Deterministic protocol peer, never calls a provider. The production tools still run.
+export function fixtureDocumentModel({onFinal=async()=>{},keywords=["CHANNEL-731"],summary="用于接入验证的文字文件，标记 CHANNEL-731。"}={}) {
+  let requests=0;
+  return {model:"isolated-fixture",get requests(){return requests;},async complete({messages}) {
+    requests++;
+    const observations=messages.filter(m=>m.role==="tool");
+    if(!observations.length)return action("inspect_document",{},requests);
+    const last=JSON.parse(observations.at(-1).content);
+    if(last.sections || (last.total!==undefined&&last.end<last.total))return action("read_document",{section:"all",offset:last.end||0,limit:12000},requests);
+    await onFinal();
+    return {message:{content:JSON.stringify({summary,keywords,reading_issues:[]})},usage:{prompt_tokens:100,completion_tokens:30}};
+  }};
+}
+function action(name,args,id) {return {message:{tool_calls:[{id:"call_"+id,type:"function",function:{name,arguments:JSON.stringify(args)}}]},usage:{prompt_tokens:100,completion_tokens:10}};}

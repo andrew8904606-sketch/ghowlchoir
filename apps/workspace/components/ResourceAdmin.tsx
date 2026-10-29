@@ -4,12 +4,15 @@ import type { Resource } from "../lib/resources";
 import { validFilename } from "../lib/library-search.mjs";
 import { fileFeedback, responseFeedback } from "../lib/file-feedback.mjs";
 import Link from "next/link";
+import UploadProcessingStatus from "./UploadProcessingStatus";
+import { uploadContentHash } from "../lib/document-generation-client";
 
-export default function ResourceAdmin() {
+export default function ResourceAdmin({ showChannelProbe = false }: { showChannelProbe?: boolean }) {
   const [file, setFile] = useState<File | null>(null), [name, setName] = useState("");
   const [phase, setPhase] = useState<"ready" | "authorizing" | "uploading" | "saving" | "done">("ready");
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState(""), [resultId, setResultId] = useState("");
+  const [resultVersion,setResultVersion]=useState<string|undefined>(),[resultGeneration,setResultGeneration]=useState<Resource["generation"]>(),[delivering,setDelivering]=useState(false);
   const [conflict, setConflict] = useState<Resource | null>(null), [cleanupPending, setCleanupPending] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null), requestRef = useRef(false);
   const pendingId = useRef<string | null>(null), transfer = useRef<XMLHttpRequest | null>(null);
@@ -37,8 +40,9 @@ export default function ResourceAdmin() {
     try {
       if (!pendingId.current) {
         setPhase("authorizing"); setProgress(0);
+        const sha256 = await uploadContentHash(file,filename);
         const authorization = await fetch("/api/admin/uploads", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ filename, bytes: file.size, ...(overwrite ? { overwrite: overwrite.id, revision: overwrite.updated } : {}) }) });
+          body: JSON.stringify({ filename, bytes: file.size, sha256, ...(overwrite ? { overwrite: overwrite.id, revision: overwrite.updated } : {}) }) });
         if (authorization.status === 409) {
           const data = await authorization.clone().json();
           if (data.code === "FILENAME_EXISTS") { setConflict(data.existing); setPhase("ready"); return; }
@@ -70,7 +74,7 @@ export default function ResourceAdmin() {
         const feedback = code === "UPLOAD_NOT_RECEIVED" && failedTransfer ? fileFeedback("DIRECT_UPLOAD_FAILED", receipt.requestId) : await responseFeedback(response);
         setError(`${feedback.title}：${feedback.message}${feedback.requestId ? `（问题编号：${feedback.requestId}）` : ""}`); setPhase("ready"); return;
       }
-      const data = await response.json(); setResultId(data.id); setCleanupPending(!!data.cleanupPending); setPhase("done");
+      const data = await response.json(); setResultId(data.id);setResultVersion(data.documentVersion);setResultGeneration(data.generation); setCleanupPending(!!data.cleanupPending); setPhase("done");
     } catch { setError("本次上传未确认完成，请先刷新资料列表核对，再决定是否重试。"); setPhase("ready"); }
     finally { requestRef.current = false; }
   }
@@ -79,6 +83,7 @@ export default function ResourceAdmin() {
     <div className="file-page-links"><Link className="back-link" href="/library">← 返回资料档案</Link></div>
     <form className="admin-form document-detail upload-form" onSubmit={event => { event.preventDefault(); void upload(); }}>
       <h2>上传文件</h2>
+      {phase !== "done" && <p className="muted">文字型 PDF、DOCX、DOC、XLSX、TXT 和 Markdown 保存后自动整理摘要与关键词；其他文件仅保存原件。</p>}
       {phase !== "done" ? <>
         <div className="admin-fields">
           <label className="wide-field">选择文件<input type="file" disabled={busy} accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.mscz,.mscx,.mp3,.m4a,.mid,.midi,.wav,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.zip" onChange={event => {
@@ -96,7 +101,7 @@ export default function ResourceAdmin() {
         {error && <p className="form-error" role="alert">{error}</p>}
         {busy && <p className="muted" role="status">{phase === "authorizing" ? "正在准备上传…" : phase === "uploading" ? `正在上传 ${progress}%` : "正在核对并保存…"}</p>}
         {!conflict && <button type="submit" className="button primary" disabled={!file || busy}>{busy ? "正在上传并保存…" : pendingId.current ? "重试保存" : "上传"}</button>}
-      </> : <div className="upload-result"><p role="status">上传完成</p>{cleanupPending && <p className="form-error" role="alert">文件已可使用，存储清理尚未完成，请联系管理员核实。</p>}<div className="actions"><Link className="button secondary" href={`/library?file=${resultId}`}>查看这份资料</Link><button type="button" className="small-button" onClick={reset}>继续上传</button></div></div>}
+      </> : <div className="upload-result"><p role="status">上传完成</p><UploadProcessingStatus key={resultVersion||resultId} resourceId={resultId} version={resultVersion} generation={resultGeneration} autoStartFile={file} showChannelProbe={showChannelProbe} onTransferChange={setDelivering} />{cleanupPending && <p className="form-error" role="alert">文件已可使用，存储清理尚未完成，请联系管理员核实。</p>}<div className="actions"><Link className="button secondary" href={`/library?file=${resultId}`}>查看这份资料</Link><button type="button" className="small-button" disabled={delivering} onClick={reset}>继续上传</button></div></div>}
     </form>
   </>;
 }

@@ -40,9 +40,27 @@ test("post-parse continuation stays on the server and source buffers are zeroed 
   const ticket=ingress.start("actor-a",{filename:"test.txt",bytes:3});
   ingress.receive("actor-a",ticket.id,0,new TextEncoder().encode("abc"));
   const job=ingress.finish("actor-a",ticket.id);
-  await parsed;assert.equal(ingress.status("actor-a",ticket.id).state,"parsed");
+  await parsed;
+  const status=ingress.status("actor-a",ticket.id);
+  assert.equal(status.state,"parsed");assert.equal(status.receivedBytes,3);assert.equal(status.totalBytes,3);
+  assert.equal(status.sections,1);assert.equal(status.tables,0);assert(!JSON.stringify(status).includes("abc"));
   assert.throws(()=>ingress.remove("actor-a",ticket.id),{code:"DOCUMENT_CHANNEL_BUSY"});
   proceed();await job;assert(retained.every(b=>b===0));
+});
+
+test("failure status distinguishes extraction failure from continuation failure",async()=>{
+  const parser=createDocumentIngress(),empty=parser.start("actor-a",{filename:"broken.pdf",bytes:3});
+  parser.receive("actor-a",empty.id,0,new TextEncoder().encode("   "));
+  await assert.rejects(parser.finish("actor-a",empty.id));
+  const failed=parser.status("actor-a",empty.id);
+  assert.equal(failed.state,"failed");assert.equal(failed.failedStage,"parsing");
+  assert.equal(failed.receivedBytes,3);assert.equal(failed.sections,undefined);
+  const later=createDocumentIngress({afterParse:()=>{throw Object.assign(new Error("test failure"),{code:"TEST_CONTINUATION_FAILED"});}});
+  const ticket=later.start("actor-a",{filename:"test.txt",bytes:3});
+  later.receive("actor-a",ticket.id,0,new TextEncoder().encode("abc"));
+  await assert.rejects(later.finish("actor-a",ticket.id),{code:"TEST_CONTINUATION_FAILED"});
+  const result=later.status("actor-a",ticket.id);
+  assert.equal(result.failedStage,"parsed");assert.equal(result.sections,1);assert.equal(result.receivedBytes,3);
 });
 
 test("expired tasks and finished capacity are reclaimed without a persistent source copy",async()=>{

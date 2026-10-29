@@ -8,7 +8,7 @@ const fail = code => { throw new DocumentTextError(code); };
 // Makers session affinity keeps these short-lived buffers in the Agent runtime.
 // No original, extracted body or checkpoint is written to the business Blob.
 export function createDocumentIngress({ clock = Date.now, ttl = 5 * 60 * 1000,
-  maxBufferedBytes = DOCUMENT_SOURCE_LIMIT, afterParse = async () => {} } = {}) {
+  maxBufferedBytes = DOCUMENT_SOURCE_LIMIT, beforeParse = async () => {}, afterParse = async () => {} } = {}) {
   const tasks = new Map();
   function release(task) {
     for (const part of task.parts) part?.fill(0);
@@ -26,12 +26,12 @@ export function createDocumentIngress({ clock = Date.now, ttl = 5 * 60 * 1000,
     return task;
   }
   return {
-    start(actorId, { filename, bytes }) {
+    start(actorId, { filename, bytes }, context) {
       sweep(); documentFormat(filename);
       if (!actorId || !Number.isSafeInteger(bytes) || bytes <= 0 || bytes > DOCUMENT_SOURCE_LIMIT) fail("DOCUMENT_TOO_LARGE");
       if (tasks.size >= 32 || [...tasks.values()].filter(t=>!["complete","failed"].includes(t.state)).reduce((n,t)=>n+t.bytes,0)+bytes > maxBufferedBytes) fail("DOCUMENT_CHANNEL_BUSY");
       const id = randomUUID();
-      tasks.set(id,{id,actorId,filename,bytes,parts:[],buffered:0,state:"receiving",expires:clock()+ttl});
+      tasks.set(id,{id,actorId,filename,bytes,context,parts:[],buffered:0,receivedBytes:0,state:"receiving",expires:clock()+ttl});
       return {id,chunkBytes:DOCUMENT_CHUNK_BYTES,chunks:Math.ceil(bytes/DOCUMENT_CHUNK_BYTES),expiresAt:clock()+ttl};
     },
     receive(actorId, id, index, data) {
@@ -41,7 +41,7 @@ export function createDocumentIngress({ clock = Date.now, ttl = 5 * 60 * 1000,
       if (data.length !== expected) fail("DOCUMENT_CHANNEL_CHUNK_SIZE");
       if (task.parts[index]) {
         if (!Buffer.from(task.parts[index]).equals(Buffer.from(data))) fail("DOCUMENT_CHANNEL_CHUNK_CONFLICT");
-      } else { task.parts[index] = Uint8Array.from(data); task.buffered += data.length; }
+      } else { task.parts[index] = Uint8Array.from(data); task.buffered += data.length; task.receivedBytes += data.length; }
       task.expires = clock()+ttl;
       return {id,receivedBytes:task.buffered,totalBytes:task.bytes};
     },
@@ -60,29 +60,32 @@ export function createDocumentIngress({ clock = Date.now, ttl = 5 * 60 * 1000,
           for(const part of task.parts){source.set(part,offset);offset+=part.length;}
           release(task); task.state = "parsing";
           const sha256 = createHash("sha256").update(source).digest("hex");
+          await beforeParse({id,actorId,sha256,source,context:task.context});
           const document = await extractDocumentText({filename:task.filename,data:source});
+          task.parsed = {format:document.format,sections:document.sections.length,textBytes:document.textBytes,
+            tables:document.sections.filter(s=>s.kind==="table").length,warnings:document.quality.warnings};
           task.state = "parsed";
           await onParsed({id,sha256,bytes:task.bytes,format:document.format});
           // Expose only counts to the probe. A real job can consume the parsed
           // document and task-local source through the injected continuation.
-          const continuation = await afterParse({id,actorId,filename:task.filename,source,document});
-          task.result = {id,state:"complete",sha256,bytes:task.bytes,format:document.format,
-            sections:document.sections.length,textBytes:document.textBytes,
-            tables:document.sections.filter(s=>s.kind==="table").length,
-            warnings:document.quality.warnings,...(continuation?{continuation}:{})};
+          const continuation = await afterParse({id,actorId,filename:task.filename,source,document,context:task.context});
+          task.result = {id,state:"complete",sha256,bytes:task.bytes,receivedBytes:task.receivedBytes,totalBytes:task.bytes,
+            ...task.parsed,...(continuation?{continuation}:{})};
           task.state = "complete"; return task.result;
         } catch(error) {
-          task.state = "failed"; task.result = {id,state:"failed",code:error.code||"DOCUMENT_PARSE_FAILED"};
+          const failedStage = task.state;
+          task.state = "failed"; task.result = {id,state:"failed",code:error.code||"DOCUMENT_PARSE_FAILED",
+            failedStage,receivedBytes:task.receivedBytes,totalBytes:task.bytes,...task.parsed};
           throw error;
         } finally {
-          source?.fill(0); release(task); task.expires=clock()+ttl;
+          source?.fill(0); release(task); task.context=null; task.expires=clock()+ttl;
         }
       })();
       return task.running;
     },
     status(actorId,id) {
       const task=lookup(id,actorId);
-      return task.result || {id,state:task.state,receivedBytes:task.buffered,totalBytes:task.bytes};
+      return task.result || {id,state:task.state,receivedBytes:task.receivedBytes,totalBytes:task.bytes,...task.parsed};
     },
     remove(actorId,id) {
       const task=lookup(id,actorId);

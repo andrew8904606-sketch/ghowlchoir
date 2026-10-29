@@ -1,0 +1,79 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import type { Resource } from "../lib/resources";
+import { generationActive, generationFailure, generationMessage } from "../lib/document-generation-state.mjs";
+import { deliverForGeneration } from "../lib/document-generation-client";
+
+type Generation = NonNullable<Resource["generation"]>;
+export default function UploadProcessingStatus({resourceId,version,generation,autoStartFile,showChannelProbe=false,onResourceChanged,onTransferChange}:{
+  resourceId:string;version?:string;generation?:Generation;autoStartFile?:File|null;showChannelProbe?:boolean;onResourceChanged?:(item:Resource)=>void;onTransferChange?:(transferring:boolean)=>void;
+}) {
+  const [job,setJob]=useState<Generation>(generation||{state:"not_started"});
+  const [file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(false),[progress,setProgress]=useState(0),[handedOff,setHandedOff]=useState(false),[problem,setProblem]=useState("");
+  const started=useRef<string|null>(null),running=useRef(false),alive=useRef(true),changed=useRef(onResourceChanged);
+  changed.current=onResourceChanged;
+  useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[]);
+  useEffect(()=>{if(generation)setJob(generation);},[generation]);
+  useEffect(()=>{onTransferChange?.(busy&&!handedOff);},[busy,handedOff,onTransferChange]);
+  useEffect(()=>{
+    if(!busy||handedOff)return;
+    const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue="";};
+    const leave=(event:MouseEvent)=>{const target=(event.target as Element).closest("a[href]");
+      if(target&&!window.confirm("文件尚未完整交付解析，离开会中断自动整理。原件已保存，之后可重新选择原件重试。确定离开吗？")){event.preventDefault();event.stopPropagation();}};
+    window.addEventListener("beforeunload",warn);document.addEventListener("click",leave,true);
+    return()=>{window.removeEventListener("beforeunload",warn);document.removeEventListener("click",leave,true);};
+  },[busy,handedOff]);
+  async function refresh() {
+    const response=await fetch(`/api/resources/${resourceId}/generation`,{cache:"no-store"});
+    if(!response.ok)throw Error(`HTTP_${response.status}`);
+    const {item}=await response.json();
+    if(alive.current){setJob(item.generation||{state:"not_started"});changed.current?.(item);if(item.generation?.state==="complete")setProblem("");}
+    return item as Resource;
+  }
+  useEffect(()=>{
+    if(!generationActive(job.state))return;
+    let stopped=false,timer:ReturnType<typeof setTimeout>;
+    async function poll(){try{const item=await refresh();if(!stopped&&generationActive(item.generation?.state))timer=setTimeout(poll,3000);}
+      catch{if(!stopped){setProblem("DOCUMENT_STATUS_UNAVAILABLE");timer=setTimeout(poll,10000);}}}
+    timer=setTimeout(poll,1500);
+    return()=>{stopped=true;clearTimeout(timer);};
+  },[job.state,resourceId,version]);
+  async function start(source:File) {
+    if(!version||running.current)return;
+    running.current=true;setBusy(true);setHandedOff(false);setProgress(0);setProblem("");setJob({state:"receiving"});
+    try {
+      await deliverForGeneration({file:source,version,onProgress:value=>{if(alive.current)setProgress(value);},
+        onReceived:()=>{if(alive.current){setHandedOff(true);setJob({state:"parsing"});}}});
+      await refresh();
+    } catch(error) {
+      let item:Resource|undefined;try{item=await refresh();}catch{}
+      if(alive.current&&item?.generation?.state!=="complete")setProblem((error as Error).message);
+    } finally {running.current=false;if(alive.current)setBusy(false);}
+  }
+  useEffect(()=>{
+    if(autoStartFile&&version&&job.state==="waiting_file"&&started.current!==version){started.current=version;void start(autoStartFile);}
+  },[autoStartFile,version,job.state]);
+  const active=generationActive(job.state),complete=job.state==="complete";
+  const received=handedOff||["parsing","generating","saving","complete"].includes(job.state);
+  const parsed=["generating","saving","complete"].includes(job.state)||job.sections!==undefined;
+  const retryable=!!version&&!busy&&(!active||job.state==="receiving")&&!["complete","unsupported"].includes(job.state);
+  const code=job.code||problem;
+  return <section className="processing-status" aria-label="文件处理状态">
+    <h4>文件处理状态</h4>
+    <ol>
+      <li><span>原件保存</span><strong>已完成</strong></li>
+      <li><span>内容解析</span><span>{parsed?"已完成":job.state==="parsing"?"进行中":job.state==="receiving"?`交付文件 ${progress}%`:job.state==="failed"?"未完成":"尚未启动"}</span></li>
+      <li><span>摘要与关键词</span><span>{complete?"已保存":job.state==="generating"?"生成中":job.state==="saving"?"保存中":job.state==="failed"?"失败":"尚未生成"}</span></li>
+    </ol>
+    <p role="status" aria-live="polite">{generationMessage(job)}</p>
+    {!version&&<p>历史上传未登记解析任务，需重新上传原件以启用自动整理。</p>}
+    {received&&active&&<p>文件已交付后台；可返回资料页查询结果，无需等待模型返回。任务中断时会提示重试。</p>}
+    {code&&<p className="form-error" role="alert">{generationFailure(code)}（问题代码：{code}）</p>}
+    {job.readingIssues?.length? <details><summary>阅读时发现 {job.readingIssues.length} 个待核对问题</summary><ul>{job.readingIssues.map((issue,index)=><li key={index}>{issue}</li>)}</ul></details>:null}
+    {retryable&&<div className="generation-retry"><label>选择原件以重试<input type="file" accept=".pdf,.docx,.doc,.xlsx,.txt,.md" onChange={event=>setFile(event.target.files?.[0]||null)}/></label>
+      <button type="button" className="small-button" disabled={!file} onClick={()=>{if(file)void start(file);}}>重新解析并生成</button></div>}
+    {active&&<button type="button" className="small-button" onClick={()=>void refresh().catch(()=>setProblem("DOCUMENT_STATUS_UNAVAILABLE"))}>刷新处理状态</button>}
+    {showChannelProbe&&<Link href="/admin/agent-channel">独立解析验证 →</Link>}
+  </section>;
+}

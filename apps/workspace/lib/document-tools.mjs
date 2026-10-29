@@ -25,8 +25,8 @@ export const documentToolDefinitions = [
 
 // Task-scoped tools. They cannot fetch COS, access arbitrary files, or call
 // external services. dispose() releases both original bytes and parser output.
-export function createDocumentTools({ filename, data, maxReparses = 2 } = {}) {
-  let source = Uint8Array.from(data || []), current = null, disposed = false, reparses = 0;
+export function createDocumentTools({ filename, data, maxReparses = 2, parsedDocument = null, copySource = true } = {}) {
+  let source = copySource ? Uint8Array.from(data || []) : data, current = parsedDocument, disposed = false, reparses = 0;
   const reads = new Map();
   function check() { if (disposed) throw new DocumentTextError("DOCUMENT_TASK_CLOSED"); }
   async function initialize() { check(); if (!current) current = await extractDocumentText({ filename, data: source }); return current; }

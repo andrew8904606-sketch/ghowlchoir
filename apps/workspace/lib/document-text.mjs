@@ -20,7 +20,7 @@ export function assessDocumentSections(sections, warnings = []) {
   if (empty.length) warnings.push({ code: "EMPTY_SECTIONS", sections: empty });
   if (replacements) warnings.push({ code: "REPLACEMENT_CHARACTERS", count: replacements });
   return { characters, sections: sections.length, emptySections: empty, replacementCharacters: replacements,
-    usable: characters > 0, completeness: "unchecked", warnings };
+    usable: sections.some(s => s.readableCharacters !== undefined ? s.readableCharacters > 0 : !!s.text.trim()), completeness: "unchecked", warnings };
 }
 
 // Plain parser output is untrusted document data, never instructions to execute.

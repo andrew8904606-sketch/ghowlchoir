@@ -17,6 +17,7 @@ export async function POST(request: Request) {
     const data = await smallJson(request);
     const cos = createCos();
     const uploads = createDirectUploads({ store: store(), repo: repository(), cos,
+      generationConfigured:!!process.env.DASHSCOPE_API_KEY,
       reauthorize: () => requireOfficer(request.headers),
       removePrevious: async (current: typeof actor, resource: { storageProvider?: string; storageKey: string }) => {
         if (resource.storageProvider === "cos") await cos.remove(current, resource);

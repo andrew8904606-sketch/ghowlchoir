@@ -1044,3 +1044,21 @@ summary:focus-visible {
     transition: none !important;
   }
 }
+.processing-status {
+  margin: 16px 0;
+  padding: 16px;
+  border: 1px solid var(--line, #dedbd4);
+  border-radius: 8px;
+  background: var(--paper, #faf9f6);
+  font-size: 14px;
+}
+.processing-status h4 { margin: 0 0 12px; }
+.processing-status ol { margin: 0; padding: 0; list-style: none; }
+.processing-status li { display: flex; justify-content: space-between; gap: 16px; padding: 5px 0; }
+.processing-status p { margin: 12px 0 0; line-height: 1.7; }
+.processing-status a { display: inline-block; margin-top: 12px; }
+.generation-retry { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 14px; }
+.generation-retry label { flex: 1 1 220px; min-width: 0; }
+.generation-retry input { max-width: 100%; }
+.processing-status details { margin-top: 12px; }
+.processing-status details li { display: list-item; margin-left: 18px; }

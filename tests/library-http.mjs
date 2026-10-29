@@ -8,6 +8,9 @@ import { createStore } from "../apps/workspace/lib/store.mjs";
 import { createIdentity } from "../apps/workspace/lib/identity.mjs";
 import { createRepository } from "../apps/workspace/lib/repository.mjs";
 import { createCosFixture } from "./helpers/cos-fixture.mjs";
+import { largeTextPdf } from "./helpers/large-text-pdf.mjs";
+import { fixtureDocumentModel } from "./helpers/document-model.mjs";
+import { createDocumentGeneration } from "../apps/workspace/lib/document-generation.mjs";
 const root = process.cwd(), base = "http://127.0.0.1:4184";
 await mkdir(".qa/screenshots", { recursive: true });
 const fixture = await mkdtemp(path.join(root, ".qa/library-http-"));
@@ -15,6 +18,8 @@ const env = { ...process.env, NODE_ENV: "development", CHOIR_TEST_BUILD: "1", NE
   CHOIR_STORAGE: "local", CHOIR_LOCAL_DATA: path.join(fixture, "index"), LOCAL_REVIEW: "false",
   BETTER_AUTH_URL: base, BETTER_AUTH_SECRET: "local-integration-only-secret-01234567890123456789",
   COS_BUCKET: "choir-fixture-1250000000", COS_REGION: "ap-guangzhou", COS_SECRET_ID: "fixture-id", COS_SECRET_KEY: "fixture-secret",
+  CHOIR_AGENT_CHANNEL_PROBE: "1",
+  DASHSCOPE_API_KEY: "isolated-fixture-no-provider-network",
   CHOIR_COS_FIXTURE: path.join(fixture, "cos"), MAKERS_PROJECT_ID: "", MAKERS_API_TOKEN: "",
   NODE_OPTIONS: `--import=${pathToFileURL(path.join(root, "tests/helpers/cos-fixture.mjs"))}` };
 await mkdir(env.CHOIR_COS_FIXTURE, { recursive: true });
@@ -30,6 +35,25 @@ try {
   assert(ready, logs.slice(-3000));
   browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : process.platform === "win32" ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : undefined) });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
+  let generationModelFailure=false;
+  const protocolModel=fixtureDocumentModel();
+  const generationService=createDocumentGeneration({store,repo,model:{model:protocolModel.model,async complete(input){
+    if(generationModelFailure){generationModelFailure=false;throw Object.assign(new Error("controlled provider failure"),{code:"DOCUMENT_MODEL_RATE_LIMIT",status:503});}
+    return protocolModel.complete(input);
+  }}});
+  await context.route(base+"/document-generation?**",async route=>{
+    try {
+      const request=route.request(),url=new URL(request.url()),version=url.searchParams.get("version"),id=url.searchParams.get("id"),action=url.searchParams.get("action");
+      const headers=await request.allHeaders();
+      const token=/choir-session=([^;]+)/.exec(headers.cookie||"")?.[1];
+      const actor=await identity.session(token),reauthorize=()=>identity.session(token);
+      let result;
+      if(action==="start")result=await generationService.start(actor,{version,conversation:request.headers()["makers-conversation-id"]},reauthorize);
+      else if(action==="chunk")result=await generationService.receive(actor,{version,id,index:Number(url.searchParams.get("index")),data:new Uint8Array(request.postDataBuffer())});
+      else result=await generationService.finish(actor,{version,id},reauthorize);
+      await route.fulfill({json:result});
+    }catch(error){await route.fulfill({status:error.status||503,json:{code:error.code||"TEST_GENERATION_ERROR"}});}
+  });
   await context.route("https://choir-fixture-1250000000.cos.ap-guangzhou.myqcloud.com/**", async route => {
     const request = route.request();
     const response = await cosFetch(request.url(), { method: request.method(), headers: request.headers(), body: request.postDataBuffer() || undefined });
@@ -50,14 +74,19 @@ try {
   await page.getByLabel("账号或邮箱", { exact: true }).fill("librarytest"); await page.getByLabel("密码", { exact: true }).fill("Test-password-928!");
   await page.getByRole("button", { name: "登录工作区 →" }).click(); await page.waitForURL(base + "/");
   await page.goto(base + "/admin/resources");
-  const payload = Buffer.alloc(8 * 1024 * 1024, 65); payload.set(Buffer.from("%PDF-1.7\n"));
+  const payload = Buffer.from(largeTextPdf());
   await page.getByLabel("选择文件", { exact: true }).setInputFiles({ name: "Never Enough.pdf", mimeType: "application/pdf", buffer: payload });
   assert.equal(await page.getByLabel("文件名称", { exact: true }).inputValue(), "Never Enough");
   await page.getByRole("button", { name: "上传", exact: true }).click();
   await page.getByText("上传完成", { exact: true }).waitFor({ timeout: 30000 });
+  await page.getByText("摘要与关键词已生成并保存。", { exact: true }).waitFor();
+  await page.getByRole("link", { name: "独立解析验证 →" }).waitFor();
+  await page.screenshot({ path: ".qa/screenshots/upload-processing-status.png", fullPage: true });
   let index = await repo.list(), row = index.find(r => r.status === "published");
-  assert(row); assert.deepEqual(row.keywords, []); assert.equal(row.bytes, payload.length);
+  assert(row); assert.deepEqual(row.keywords, ["CHANNEL-731"]); assert.equal(row.bytes, payload.length);
   await page.getByRole("link", { name: "查看这份资料" }).click();
+  await page.getByRole("button", { name: "修改关键词 CHANNEL-731", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "文件描述", exact: true }).waitFor();
   await page.getByRole("button", { name: "新增检索关键词" }).click();
   await page.getByLabel("关键词", { exact: true }).fill("音乐剧"); await page.getByRole("button", { name: "确定", exact: true }).click();
   await page.getByRole("button", { name: "修改关键词 音乐剧", exact: true }).waitFor();
@@ -73,7 +102,7 @@ try {
   await page.screenshot({ path: ".qa/screenshots/library-desktop.png", fullPage: true });
   await page.reload(); await page.getByRole("button", { name: "删除关键词 音乐剧改编", exact: true }).waitFor();
   await page.getByRole("button", { name: "删除关键词 音乐剧改编", exact: true }).click(); await page.getByRole("button", { name: "修改关键词 音乐剧改编", exact: true }).waitFor({ state: "detached" });
-  assert.deepEqual((await createRepository(createStore(env)).get(row.id)).keywords, ["Never Enough"]);
+  assert.deepEqual((await createRepository(createStore(env)).get(row.id)).keywords, ["CHANNEL-731", "Never Enough"]);
   // Conflict detection happens before the upstream PUT, and overwrite preserves manual keywords.
   await store.put("resources/" + row.id, { ...await store.get("resources/" + row.id), department: "private", allowedUsers: [enrollment.id] });
   await page.goto(base + "/admin/resources");
@@ -82,6 +111,7 @@ try {
   await page.getByRole("button", { name: "上传", exact: true }).click(); await page.getByRole("button", { name: "覆盖原文件", exact: true }).waitFor();
   assert.equal((await readFile(path.join(env.CHOIR_COS_FIXTURE, "requests.jsonl"), "utf8")).split("\n").filter(s => s.includes('"PUT"') && s.includes('archives/incoming/')).length, 1);
   await page.getByRole("button", { name: "覆盖原文件", exact: true }).click(); await page.getByText("上传完成", { exact: true }).waitFor();
+  await page.getByText("自动整理未完成，原件已保留。", { exact: true }).waitFor();
   const overwritten = await repo.get(row.id); assert.deepEqual(overwritten.keywords, ["Never Enough"]); assert.notEqual(overwritten.storageKey, row.storageKey);
   assert.equal(overwritten.department, "private"); assert.deepEqual(overwritten.allowedUsers, [enrollment.id]);
   await identity.provision({ email: "other@example.test", username: "libraryother", name: "Other", password: "Other-password-928!", department: "media", validUntil: "2099-01-01" });
@@ -161,12 +191,67 @@ try {
   await page.getByRole("button", { name: "下载 ↓", exact: true }).click(); await page.getByRole("dialog").getByRole("heading", { name: "原文件不存在", exact: true }).waitFor();
   assert.equal(await repo.get(row.id), null);
   await page.getByRole("button", { name: "知道了", exact: true }).click();
+  // A provider failure and a wrong-file retry must preserve the source, then recover.
+  generationModelFailure=true;
+  const retrySource=Buffer.from("CHANNEL-731，排练时间10月29日。"),retryFile={name:"重试验证.txt",mimeType:"text/plain",buffer:retrySource};
+  await page.goto(base+"/admin/resources");
+  await page.getByLabel("选择文件",{exact:true}).setInputFiles(retryFile);
+  await page.getByRole("button",{name:"上传",exact:true}).click();
+  await page.getByText("自动整理未完成，原件已保留。",{exact:true}).waitFor();
+  await page.getByRole("alert").getByText("百炼请求受到限流",{exact:false}).waitFor();
+  await page.getByLabel("选择原件以重试",{exact:true}).setInputFiles({...retryFile,buffer:Buffer.alloc(retrySource.length,65)});
+  await page.getByRole("button",{name:"重新解析并生成",exact:true}).click();
+  await page.getByRole("alert").getByText("所选文件与已保存的原件不一致",{exact:false}).waitFor();
+  await page.getByLabel("选择原件以重试",{exact:true}).setInputFiles(retryFile);
+  await page.getByRole("button",{name:"重新解析并生成",exact:true}).click();
+  await page.getByText("摘要与关键词已生成并保存。",{exact:true}).waitFor();
+  await page.getByRole("link",{name:"查看这份资料",exact:true}).click();
+  await page.getByRole("button",{name:"修改关键词 CHANNEL-731",exact:true}).waitFor();
+  // Independent probe states use a controlled adapter, separate from generation above.
+  let probeState = "receiving", probeFailure = false, releaseProbe;
+  const probeGate = new Promise(resolve => { releaseProbe = resolve; });
+  await context.route(base + "/document-channel?**", async route => {
+    const action = new URL(route.request().url()).searchParams.get("action");
+    const id = "00000000-0000-4000-8000-000000000001";
+    let body;
+    if (action === "start") { probeState = "receiving"; body = { id, chunkBytes: 524288, chunks: 1, expiresAt: Date.now() + 300000 }; }
+    else if (action === "chunk") body = { id, receivedBytes: 3, totalBytes: 3 };
+    else {
+      if (action === "finish") {
+        probeState = probeFailure ? "failed" : "parsed";
+        if (!probeFailure) await probeGate;
+      }
+      body = { id, state: probeState, receivedBytes: 3, totalBytes: 3,
+        ...(probeFailure ? { code: "DOCUMENT_NO_READABLE_TEXT", failedStage: "parsing" } : { sections: 1, tables: 0 }) };
+      if (action === "finish" && probeFailure) { await route.fulfill({ status: 503, json: { code: "DOCUMENT_NO_READABLE_TEXT" } }); return; }
+    }
+    await route.fulfill({ json: body }).catch(() => {}); // Reload may discard the original response.
+  });
+  await page.goto(base + "/admin/agent-channel");
+  await page.getByLabel("选择测试文件", { exact: true }).setInputFiles({ name: "status.txt", mimeType: "text/plain", buffer: Buffer.from("abc") });
+  await page.getByRole("button", { name: "开始验证", exact: true }).click();
+  const stages = page.getByLabel("验证处理状态", { exact: true });
+  await stages.getByText("已提取 1 个片段、0 张表格。", { exact: false }).waitFor();
+  assert.match(await stages.innerText(), /摘要与关键词\s+未接入，不执行/);
+  assert.match(await page.getByRole("status").innerText(), /约 15 秒/);
+  await page.reload(); // Recovery does not depend on the original browser request.
+  await stages.getByText("已提取 1 个片段、0 张表格。", { exact: false }).waitFor();
+  probeState = "complete"; releaseProbe();
+  await page.getByText("接收与解析验证已完成。摘要和关键词未生成。", { exact: true }).waitFor();
+  await page.screenshot({ path: ".qa/screenshots/agent-channel-status-mobile.png", fullPage: true });
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  probeFailure = true;
+  await page.getByLabel("选择测试文件", { exact: true }).setInputFiles({ name: "empty.txt", mimeType: "text/plain", buffer: Buffer.from("   ") });
+  await page.getByRole("button", { name: "开始验证", exact: true }).click();
+  await page.getByRole("alert").getByText("没有提取到可读文字。", { exact: false }).waitFor();
+  assert.match(await stages.innerText(), /文件接收\s+已完成\s+文字提取\s+失败/);
+  await page.goto(base + "/library");
   const session = (await context.cookies()).find(c => c.name === "choir-session");
   await page.getByRole("button", { name: "退出登录 ↗" }).click(); await page.waitForURL(base + "/login");
   assert.equal((await context.request.get(base + "/api/resources", { headers: { Cookie: `choir-session=${session.value}` } })).status(), 401);
   const token = await identity.login("librarytest", "Test-password-928!"); await identity.revoke("test@example.test");
   assert.equal((await context.request.get(base + "/api/resources", { headers: { Cookie: `choir-session=${token}` } })).status(), 403);
   assert.deepEqual(errors, []);
-  console.log("PASS: local HTTP + browser COS direct upload (8 MiB), server-side promotion, JSON-only Makers requests, signed native attachment redirect and byte equality, empty keywords, keyword add/edit/delete, search, conflict before PUT, overwrite/manual-scope preservation, deletion confirmation/cancel, deletion error preserves original/index, confirmed deletion removes original/index, deleted uploads cannot republish, pending commit safety, upstream error popup, responsive layout, CSRF, preview denied, missing-original cleanup, logout/revocation. COS and persistence are isolated fixtures; no real cloud writes.");
+  console.log("PASS: normal upload (8 MiB) automatically invokes real extraction and the bounded tool loop; version-bound metadata saved, summary/keywords displayed, model failure and wrong-source retry recover, manual edits survive replacement; download/delete/search/CSRF and probe-state regressions pass. Agent execution uses the real local service with a controlled model; COS and persistence are isolated fixtures, no real cloud writes.");
 } catch (error) { console.error(logs.slice(-5000)); throw error; }
 finally { await browser?.close(); server.kill("SIGTERM"); server.stdout.destroy(); server.stderr.destroy(); server.unref(); }
