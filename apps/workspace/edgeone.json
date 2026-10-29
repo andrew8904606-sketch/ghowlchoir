@@ -2,6 +2,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": ".next",
   "cloudFunctions": { "maxDuration": 120 },
+  "agents": { "dir": "agents", "timeout": 3600 },
   "headers": [
     {
       "source": "/*",

@@ -15,7 +15,7 @@ const config: NextConfig = {
     "/*": ["./.local/**", "./.env*", "./.next-test/**", "./fixtures/**"],
   },
   poweredByHeader: false,
-  serverExternalPackages: ["cos-nodejs-sdk-v5", "qcloud-cos-sts"],
+  serverExternalPackages: ["cos-nodejs-sdk-v5", "qcloud-cos-sts", "@firecrawl/anydoc-wasm", "exceljs"],
   devIndicators: false,
   async headers() {
     return [
