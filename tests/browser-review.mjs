@@ -183,7 +183,7 @@ try {
   checks.push("score attachment download, no-store");
   assert.equal((await context.request.get(base + "/api/resources/demo-plan/preview")).status(), 403);
   await page.goto(base + "/library");
-  await page.getByRole("button", { name: /示例-音乐会筹备清单.pdf/ }).click();
+  await page.getByRole("button", { name: "查看详情 示例-音乐会筹备清单.pdf", exact: true }).click();
   await page.getByRole("button", { name: "新增检索关键词" }).click();
   await page.getByLabel("关键词", { exact: true }).fill("人工测试线索");
   await page.getByRole("button", { name: "确定", exact: true }).click();
@@ -205,6 +205,7 @@ try {
     .filter((c) => c.name === "choir-review")
     .map((c) => `${c.name}=${c.value}`)
     .join("; ");
+  await page.getByRole("button", { name: "打开工作区导航" }).click();
   await page.getByRole("button", { name: "退出登录 ↗" }).click();
   await page.waitForURL(base + "/login");
   assert.equal(

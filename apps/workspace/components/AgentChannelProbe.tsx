@@ -131,7 +131,7 @@ export default function AgentChannelProbe() {
     : stage === "receiving" ? "原件尚未完整交付，请重新选择文件开始验证。" : notice;
   const errorCode = receipt?.code || problem;
   return <section className="admin-form document-detail">
-    <Link href="/admin/resources">← 返回上传页</Link><h1>文件解析接入验证</h1>
+    <Link className="back-link" href="/admin/resources">← 返回上传页</Link>
     <p><strong>本页只验证文件接收与文字提取，不会生成摘要或关键词，也不会更新已上传的资料。</strong></p>
     <p>原件和提取正文仅临时处理，不写入正式资料库，不调用付费模型。</p>
     <label>选择测试文件<input type="file" accept=".pdf,.docx,.doc,.xlsx,.txt,.md" disabled={busy} onChange={event => setFile(event.target.files?.[0] || null)} /></label>

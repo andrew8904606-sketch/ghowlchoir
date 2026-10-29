@@ -155,17 +155,17 @@ try {
   assert.equal((await context.request.delete(base+'/api/admin/resources',{headers:{Origin:'https://evil.test'},data:{id:deletedId,revision:deleteRow.updated}})).status(),403);
   assert.equal((await context.request.delete(base+'/api/admin/resources',{headers:otherHeaders,data:{id:row.id,revision:overwritten.updated}})).status(),404);
   await page.goto(base+'/library');
-  await page.getByRole('button',{name:'删除文件 删除测试.pdf',exact:true}).click();
+  await page.getByLabel('更多操作 删除测试.pdf',{exact:true}).click();await page.getByRole('button',{name:'删除文件 删除测试.pdf',exact:true}).click();
   await page.screenshot({path:'.qa/screenshots/file-delete-confirmation.png'});
   await page.getByRole('dialog').getByRole('button',{name:'取消',exact:true}).click();
   assert(await repo.get(deletedId));
   await writeFile(path.join(env.CHOIR_COS_FIXTURE,'delete-error'),'403');
-  await page.getByRole('button',{name:'删除文件 删除测试.pdf',exact:true}).click();await page.getByRole('button',{name:'确认删除',exact:true}).click();
+  await page.getByLabel('更多操作 删除测试.pdf',{exact:true}).click();await page.getByRole('button',{name:'删除文件 删除测试.pdf',exact:true}).click();await page.getByRole('button',{name:'确认删除',exact:true}).click();
   await page.getByRole('dialog').getByRole('heading',{name:'原件存储未允许访问',exact:true}).waitFor();
   assert.equal((await repo.get(deletedId)).status,'published');assert(await readFile(path.join(env.CHOIR_COS_FIXTURE,deleteRow.storageKey)));
   await page.getByRole('button',{name:'知道了',exact:true}).click();await unlink(path.join(env.CHOIR_COS_FIXTURE,'delete-error'));
-  await page.getByRole('button',{name:'删除文件 删除测试.pdf',exact:true}).click();await page.getByRole('button',{name:'确认删除',exact:true}).click();
-  await page.getByRole('button',{name:'删除文件 删除测试.pdf',exact:true}).waitFor({state:'detached'});
+  await page.getByLabel('更多操作 删除测试.pdf',{exact:true}).click();await page.getByRole('button',{name:'删除文件 删除测试.pdf',exact:true}).click();await page.getByRole('button',{name:'确认删除',exact:true}).click();
+  await page.locator('.library-row').filter({hasText:'删除测试.pdf'}).waitFor({state:'detached'});
   assert.equal(await repo.get(deletedId),null);await assert.rejects(readFile(path.join(env.CHOIR_COS_FIXTURE,deleteRow.storageKey)),{code:'ENOENT'});
   assert.equal((await context.request.get(base+`/api/resources/${deletedId}/download?authorize=1`)).status(),404);
   const noRepublish=await context.request.post(base+'/api/admin/uploads',{headers:{Origin:base},data:{uploadId:deleteTicket.uploadId}});
@@ -180,7 +180,7 @@ try {
     await page.setViewportSize({ width, height: 900 });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `overflow ${width}`);
   }
-  await page.setViewportSize({ width: 390, height: 844 }); await page.getByRole("button", { name: "Never Enough.pdf", exact:true }).click();
+  await page.setViewportSize({ width: 390, height: 844 }); await page.getByRole("button", { name: "查看详情 Never Enough.pdf", exact:true }).click();
   await page.screenshot({ path: ".qa/screenshots/library-mobile.png", fullPage: true });
   const csrf = await context.request.patch(base + `/api/resources/${row.id}/keywords`, { headers: { Origin: "https://evil.test" }, data: { value: "blocked" } }); assert.equal(csrf.status(), 403);
   assert.equal((await context.request.get(base + `/api/resources/${row.id}/preview`)).status(), 403);
@@ -269,6 +269,7 @@ try {
   assert.match(await stages.innerText(), /文件接收\s+已完成\s+文字提取\s+失败/);
   await page.goto(base + "/library");
   const session = (await context.cookies()).find(c => c.name === "choir-session");
+  if (!await page.getByRole("button", { name: "退出登录 ↗" }).isVisible()) await page.getByRole("button", { name: "打开工作区导航" }).click();
   await page.getByRole("button", { name: "退出登录 ↗" }).click(); await page.waitForURL(base + "/login");
   assert.equal((await context.request.get(base + "/api/resources", { headers: { Cookie: `choir-session=${session.value}` } })).status(), 401);
   const token = await identity.login("librarytest", "Test-password-928!"); await identity.revoke("test@example.test");

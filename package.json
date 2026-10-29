@@ -8,6 +8,7 @@
     "test": "node --test tests/*.test.mjs",
     "test:browser":"node tests/browser-review.mjs",
     "test:files":"node tests/library-http.mjs",
+    "test:workspace-ui":"node tests/workspace-ui.mjs",
     "test:csp":"node tests/csp-production.mjs",
     "check": "node scripts/run.mjs check"
   },

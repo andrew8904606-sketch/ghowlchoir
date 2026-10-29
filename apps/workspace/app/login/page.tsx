@@ -8,41 +8,25 @@ export default async function Login() {
     <main className="login-page">
       <a
         className="back-public"
-        href={process.env.PUBLIC_SITE_URL || (process.env.NODE_ENV === "production" ? "https://www.ghowlchoir.top" : "http://127.0.0.1:4173")}
+        href={
+          process.env.PUBLIC_SITE_URL ||
+          (process.env.NODE_ENV === "production"
+            ? "https://www.ghowlchoir.top"
+            : "http://127.0.0.1:4173")
+        }
       >
         ← 返回中大东团官网
       </a>
-      <div className="login-grid">
-        <div className="login-story">
-          <p className="eyebrow">SYSU EAST CAMPUS CHOIR</p>
-          <h1>
-            台前的和声，
-            <br />
-            从幕后的
-            <br />
-            <span>同心开始。</span>
-          </h1>
-          <p>
-            把每一份认真归档，
-            <br />
-            把每一段经验传下去。
-          </p>
-          <span className="login-note">有爱 · 专业 · 传承</span>
-          <span className="login-music" aria-hidden="true">
-            ♫
-          </span>
+      <section className="login-card">
+        <div className="login-brand">
+          <img src="/assets/icon.png" width="42" height="42" alt="" />
+          <span>中大东团</span>
         </div>
-        <section className="login-card">
-          <img src="/assets/icon.png" width="52" height="52" alt="东团标志" />
-          <p className="eyebrow">FOR OUR TEAM</p>
-          <h2>团干工作区</h2>
-          <p className="muted">请使用管理员开通的个人账号登录。</p>
-          <LoginForm review={reviewEnabled(process.env, h.get("host"))} />
-          <p className="login-foot">
-            资料按职责授权。需要账号或恢复访问，请联系团务管理员。
-          </p>
-        </section>
-      </div>
+        <h1>团内工作区</h1>
+        <p className="muted">登录后查找资料、下载文件或上传归档。</p>
+        <LoginForm review={reviewEnabled(process.env, h.get("host"))} />
+        <p className="login-foot">需要账号或恢复访问，请联系团务管理员。</p>
+      </section>
     </main>
   );
 }
