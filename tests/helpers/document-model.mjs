@@ -12,3 +12,8 @@ export function fixtureDocumentModel({onFinal=async()=>{},keywords=["CHANNEL-731
   }};
 }
 function action(name,args,id) {return {message:{tool_calls:[{id:"call_"+id,type:"function",function:{name,arguments:JSON.stringify(args)}}]},usage:{prompt_tokens:100,completion_tokens:10}};}
+
+export function fixtureScoreIdentity(overrides={}) {
+  const url='https://publisher.example.test/horane';
+  return {message:{content:JSON.stringify({matched:true,original_title:'ほらね、',language:'日本語',composer:'まつしたこう',lyricist:'いとうけいし',evidence_urls:[url],issues:[],...overrides})},sources:[{url,title:'作品介绍'}]};
+}

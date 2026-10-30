@@ -32,7 +32,8 @@ export function createDocumentGeneration({store,repo,model,configured=true,clock
   async function fits(context,value,maxBytes) {
     const edit=await store.get("summary-edits/"+context.resourceId);
     const resource=await repo.get(context.resourceId);
-    return encryptedRecordBytes(makeRecord(context,value))+512+(edit&&resource&&edit.binding===summaryBinding(resource)?encryptedRecordBytes(edit):0)<=maxBytes;
+    return encryptedRecordBytes(makeRecord(context,value))+512+(resource?.scoreSearch?encryptedRecordBytes(resource.scoreSearch):0)+
+      (edit&&resource&&edit.binding===summaryBinding(resource)?encryptedRecordBytes(edit):0)<=maxBytes;
   }
   async function saveResult(context,value,maxBytes) {
     await authorize(await context.reauthorize(),context.version);
@@ -107,7 +108,7 @@ export function createDocumentGeneration({store,repo,model,configured=true,clock
           try {
             if(job.deadline<=clock())fail("DOCUMENT_MODEL_TIMEOUT");
             const maxBytes=32768;
-            const value=await generateScoreMetadata({filename:resource.filename,model,signal:AbortSignal.timeout(Math.max(1,job.deadline-clock()))});
+            const value=await generateScoreMetadata({filename:resource.filename,scoreSearch:resource.scoreSearch,model,signal:AbortSignal.timeout(Math.max(1,job.deadline-clock()))});
             await saveResult(context,value,maxBytes);
             return (await repo.get(resource.id))?.generation;
           } finally {running.delete(version);await store.delete("document-jobs/"+version).catch(()=>{});}

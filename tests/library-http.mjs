@@ -9,7 +9,7 @@ import { createIdentity } from "../apps/workspace/lib/identity.mjs";
 import { createRepository } from "../apps/workspace/lib/repository.mjs";
 import { createCosFixture } from "./helpers/cos-fixture.mjs";
 import { largeTextPdf } from "./helpers/large-text-pdf.mjs";
-import { fixtureDocumentModel } from "./helpers/document-model.mjs";
+import { fixtureDocumentModel, fixtureScoreIdentity } from "./helpers/document-model.mjs";
 import { createDocumentGeneration } from "../apps/workspace/lib/document-generation.mjs";
 import { readMakersChunk } from "../apps/workspace/lib/makers-agent.mjs";
 const root = process.cwd(), base = "http://127.0.0.1:4184";
@@ -37,11 +37,12 @@ try {
   browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || (process.platform === "darwin" ? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" : process.platform === "win32" ? "C:/Program Files/Google/Chrome/Application/chrome.exe" : undefined) });
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
   let generationModelFailure=false,generationUnavailable=false;
+  const scoreSearchRequests=[];
   const protocolModel=fixtureDocumentModel();
   const generationService=createDocumentGeneration({store,repo,model:{model:protocolModel.model,async complete(input){
     if(generationModelFailure){generationModelFailure=false;throw Object.assign(new Error("controlled provider failure"),{code:"DOCUMENT_MODEL_RATE_LIMIT",status:503});}
     return protocolModel.complete(input);
-  },async search(){return {message:{content:JSON.stringify({summary:"作词：待核对\n作曲：待核对\n歌词：联网测试歌词",keywords:["联网曲谱"],reading_issues:[]})}};}}});
+  },async search({messages}){scoreSearchRequests.push(messages);if(messages[0].content.includes('本轮只确认作品'))return fixtureScoreIdentity();return {message:{content:JSON.stringify({summary:"作词：待核对\n作曲：待核对\n歌词：联网测试歌词",keywords:["联网曲谱"],reading_issues:[]})}};}}});
   await context.route(base+"/document-generation?**",async route=>{
     try {
       if(generationUnavailable){generationUnavailable=false;await route.fulfill({status:503,json:{code:"SERVICE_UNAVAILABLE",requestId:"12345678-1234-4234-8234-123456789abc"}});return;}
@@ -252,10 +253,21 @@ try {
   await page.goto(base+'/admin/resources');
   await page.getByLabel('选择文件',{exact:true}).setInputFiles({name:'联网曲谱.png',mimeType:'image/png',buffer:Buffer.from('not-an-image-no-parser-needed')});
   await page.getByLabel('文件类型',{exact:true}).selectOption('score');
+  await page.getByLabel('原文曲名',{exact:true}).fill('ほらね、');
+  await page.getByLabel('作者线索',{exact:true}).fill('松下耕');
+  const confirmTitle=page.getByRole('checkbox',{name:'我已核对，原文曲名对应本次上传的曲谱',exact:true});
+  await confirmTitle.check();
+  await page.getByLabel('原文曲名',{exact:true}).fill('ほらね');assert.equal(await confirmTitle.isChecked(),false);
+  await page.getByLabel('原文曲名',{exact:true}).fill('ほらね、');await confirmTitle.check();
+  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.screenshot({path:'.qa/screenshots/score-original-name-mobile.png',fullPage:true});
+
   await page.getByRole('button',{name:'上传',exact:true}).click();
   await page.getByText('摘要与关键词已生成并保存。',{exact:true}).waitFor();
   assert.deepEqual(generationActions,['start','finish']);page.off('request',watch);
   const score=(await repo.list()).find(item=>item.filename==='联网曲谱.png');assert.equal(score.category,'score');assert.equal(score.summaryReviewRequired,true);
+  assert.equal(score.scoreSearch.originalTitle,'ほらね、');assert.equal(scoreSearchRequests.length,1);
+  assert(JSON.stringify(scoreSearchRequests[0]).includes('ほらね、'));assert(JSON.stringify(scoreSearchRequests[0]).includes('松下耕'));
   await page.getByRole('link',{name:'查看这份资料',exact:true}).click();
   await page.getByText('需要人工复核：词曲作者与歌词来自联网搜索，未核对上传曲谱。',{exact:true}).waitFor();
   await page.getByRole('button',{name:'编辑摘要',exact:true}).click();

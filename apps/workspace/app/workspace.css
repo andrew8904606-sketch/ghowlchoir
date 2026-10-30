@@ -1849,3 +1849,9 @@ input::file-selector-button {
 .summary-editor-footer .actions { margin: 0; }
 .document-detail > .summary-section { margin-top: 24px; }
 @media(max-width: 640px) { .summary-editor textarea { font-size: 16px; } }
+
+.score-name-fields { min-width: 0; padding: 16px; border: 1px solid var(--line, #cbd2ca); border-radius: 8px; display: grid; gap: 14px; }
+.score-name-fields legend { padding: 0 6px; font-weight: 600; }
+.score-name-fields > p { margin: 0; }
+.admin-fields .score-name-confirm { display: flex; flex-direction: row; align-items: flex-start; gap: 10px; font-weight: 400; }
+.admin-fields .score-name-confirm input { width: 18px; min-width: 18px; height: 18px; min-height: 18px; padding: 0; margin: 3px 0 0; }

@@ -125,7 +125,7 @@ export function createRepository(s) {
       if(edit.revision!==resource.summaryRevision)throw new AccessError("SUMMARY_CHANGED",409);
       const record={binding:summaryBinding(resource),summary,revision:randomUUID()};
       const result=resource.documentVersion?await s.get("document-results/"+resource.documentVersion):null;
-      if(encryptedRecordBytes(record)+(result?encryptedRecordBytes(result):0)+512>100*1024)throw new AccessError("SUMMARY_TOO_LARGE",400);
+      if(encryptedRecordBytes(record)+(result?encryptedRecordBytes(result):0)+(resource.scoreSearch?encryptedRecordBytes(resource.scoreSearch):0)+512>100*1024)throw new AccessError("SUMMARY_TOO_LARGE",400);
       await s.put("summary-edits/"+id,record);
     },
     async forgetMissing(id, expectedKey) {

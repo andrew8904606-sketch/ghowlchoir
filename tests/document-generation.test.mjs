@@ -10,8 +10,9 @@ import {createDocumentGeneration} from "../apps/workspace/lib/document-generatio
 import {generateDocumentMetadata} from "../apps/workspace/lib/document-generator.mjs";
 import {extractDocumentText} from "../apps/workspace/lib/document-text.mjs";
 import {documentBudget,encryptedRecordBytes} from "../apps/workspace/lib/document-budget.mjs";
+import {generateScoreMetadata} from "../apps/workspace/lib/score-generator.mjs";
 import {createDocumentModel} from "../apps/workspace/lib/document-model.mjs";
-import {fixtureDocumentModel} from "./helpers/document-model.mjs";
+import {fixtureDocumentModel,fixtureScoreIdentity} from "./helpers/document-model.mjs";
 const actor={id:"actor-a",mode:"live",active:true,isOfficer:true,department:"all",validUntil:"2099-01-01"};
 async function setup(model=fixtureDocumentModel()) {
   const entries=new Map(),store={get:async k=>structuredClone(entries.get(k)||null),put:async(k,v)=>{entries.set(k,structuredClone(v));},delete:async k=>{entries.delete(k);},list:async prefix=>[...entries.keys()].filter(k=>k.startsWith(prefix+"/"))};
@@ -114,6 +115,8 @@ test("score search never reads source, stores a mandatory review flag and cleans
   let searches=0;
   const f=await setup({async search({messages}){
     searches++;assert.match(messages[1].content,/你看/);assert(!JSON.stringify(messages).includes('CHANNEL-731'));
+    if(searches===1)return fixtureScoreIdentity();
+    assert.match(messages[1].content,/ほらね、/);assert.match(messages[1].content,/まつしたこう/);
     return {message:{content:JSON.stringify({summary:"作词：待核对\n作曲：待核对\n歌词：待核对",keywords:["你看"],reading_issues:[]})}};
   },async complete(){assert.fail('score must not use the text workflow');}});
   await f.store.put('resources/'+f.id,{...f.resource,filename:'你看.pdf',category:'score',sha256:null,bytes:1000000000});
@@ -121,12 +124,12 @@ test("score search never reads source, stores a mandatory review flag and cleans
   assert.equal(ticket.method,'score-search');assert.equal(ticket.chunks,undefined);
   await assert.rejects(f.service.finish({...actor,id:'other'},{version:f.version,id:ticket.id},async()=>actor),{code:'NOT_FOUND'});
   await Promise.all([f.service.finish(actor,{version:f.version,id:ticket.id},async()=>actor),f.service.finish(actor,{version:f.version,id:ticket.id},async()=>actor)]);
-  const row=await f.repo.get(f.id);assert.equal(searches,1);assert.equal(row.summaryReviewRequired,true);assert.equal(row.summarySource,'web-search');
+  const row=await f.repo.get(f.id);assert.equal(searches,2);assert.equal(row.summaryReviewRequired,true);assert.equal(row.summarySource,'web-search');
   assert.equal(row.generation.state,'complete');assert.equal(await f.store.get('document-jobs/'+f.version),null);
 });
 test("late score search cannot publish onto a replaced file",async()=>{
   let reached,proceed;const arrived=new Promise(r=>reached=r),gate=new Promise(r=>proceed=r);
-  const f=await setup({async search(){reached();await gate;return {message:{content:JSON.stringify({summary:'旧曲歌词',keywords:[],reading_issues:[]})}};}});
+  const f=await setup({async search(){reached();await gate;return fixtureScoreIdentity({matched:false});}});
   await f.store.put('resources/'+f.id,{...f.resource,filename:'旧曲.pdf',category:'score'});
   const ticket=await f.service.start(actor,{version:f.version,conversation:f.version},async()=>actor);
   const pending=f.service.finish(actor,{version:f.version,id:ticket.id},async()=>actor);await arrived;
@@ -145,4 +148,28 @@ test("native score search requires actual search evidence and rejects truncated 
     const noSearch=createDocumentModel({env:{DASHSCOPE_API_KEY:'test'},fetchImpl:async()=>Response.json({output:{choices:[choice]}})});
     await assert.rejects(noSearch.search({messages:[],maxTokens:10}),{code:choice.finish_reason==='length'?'DOCUMENT_MODEL_INVALID_OUTPUT':'DOCUMENT_SEARCH_UNCONFIRMED'});
   }
+});
+
+test('unconfirmed title mapping stops before lyric search, including invented evidence URLs',async()=>{
+  for(const result of [fixtureScoreIdentity({matched:false}),fixtureScoreIdentity({evidence_urls:['https://invented.example.test']})]) {
+    let calls=0;const value=await generateScoreMetadata({filename:'南风.pdf',model:{async search(){calls++;return result;}}});
+    assert.equal(calls,1);assert.match(value.summary,/未能确认原文曲名/);assert.equal(value.summaryReviewRequired,true);assert.deepEqual(value.keywords,[]);
+  }
+});
+
+test('provider errors do not hang while cancelling a search stream', {timeout:1000}, async()=>{
+  const stream=new ReadableStream({start(controller){controller.enqueue(new TextEncoder().encode('data: {"code":"ProviderError"}\n\n'));},cancel(){return new Promise(()=>{});}});
+  const model=createDocumentModel({env:{DASHSCOPE_API_KEY:'test'},fetchImpl:async()=>new Response(stream,{headers:{'Content-Type':'text/event-stream'}})});
+  await assert.rejects(model.search({messages:[],maxTokens:10}),{code:'DOCUMENT_MODEL_UNAVAILABLE'});
+});
+
+test('a manually confirmed original title skips identification and performs only lyric search',async()=>{
+  let calls=0;
+  const value=await generateScoreMetadata({filename:'你看.pdf',scoreSearch:{originalTitle:'ほらね、',authorHint:'松下耕',confirmed:true},model:{async search({messages}){
+    calls++;assert.match(messages[1].content,/ほらね、/);assert.match(messages[1].content,/松下耕/);
+    assert.match(messages[1].content,/用户已在上传时核对/);assert(!messages[1].content.includes('你看.pdf'));assert(!messages[0].content.includes('本轮只确认作品'));
+    return {message:{content:JSON.stringify({summary:'歌词待核对',keywords:[],reading_issues:[]})}};
+  }}});
+  assert.equal(calls,1);assert.equal(value.summaryReviewRequired,true);assert(value.keywords.includes('ほらね、'));
+  assert.match(value.summary,/ほらね、/);
 });

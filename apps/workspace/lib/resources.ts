@@ -9,6 +9,7 @@ export type Resource = {
   summaryRevision?: string;
   summarySource?: string;
   summaryReviewRequired?: boolean;
+  scoreSearch?: {originalTitle:string;authorHint:string;confirmed:true}|null;
   category: "archive" | "score" | "handbook";
   department: string;
   year: string;

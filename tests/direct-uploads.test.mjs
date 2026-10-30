@@ -90,3 +90,19 @@ test('a deletion during promotion prevents overwrite publication and removes the
   assert.equal(await f.repo.get(id),null);assert(!f.objects.has(pending.publishedKey));
   await assert.rejects(f.uploads.complete(actor,first.uploadId),{code:'FILE_CHANGED'});
 });
+
+test('confirmed score names are validated before granting and bound to this upload version',async()=>{
+  const f=fixture();
+  for(const scoreSearch of [{originalTitle:'ほらね、',authorHint:'',confirmed:false},{originalTitle:'',authorHint:'',confirmed:true},{originalTitle:'a'.repeat(201),authorHint:'',confirmed:true}]) {
+    await assert.rejects(f.uploads.start(actor,{filename:'你看.pdf',bytes:4,category:'score',scoreSearch}),{code:'INVALID_SCORE_SEARCH'});
+  }
+  assert.equal(f.grants.length,0);
+  const confirmed={originalTitle:'ほらね、',authorHint:'松下耕',confirmed:true};
+  await assert.rejects(f.uploads.start(actor,{filename:'test.pdf',bytes:4,category:'archive',scoreSearch:confirmed}),{code:'INVALID_SCORE_SEARCH'});
+  const first=await f.uploads.start(actor,{filename:'你看.pdf',bytes:4,category:'score',scoreSearch:confirmed});
+  await f.receive(first,4);const {id}=await f.uploads.complete(actor,first.uploadId);
+  let row=await f.repo.get(id);assert.deepEqual(row.scoreSearch,confirmed);
+  const second=await f.uploads.start(actor,{filename:'你看.pdf',bytes:4,category:'score',overwrite:id,revision:row.updated});
+  await f.receive(second,4);await f.uploads.complete(actor,second.uploadId);
+  row=await f.repo.get(id);assert.equal(row.scoreSearch,null);assert.notEqual(row.documentVersion,first.uploadId);
+});

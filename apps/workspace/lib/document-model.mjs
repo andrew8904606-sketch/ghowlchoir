@@ -7,10 +7,11 @@ export function createDocumentModel({ env = process.env, fetchImpl = fetch } = {
   const { key, model } = documentModelSettings(env);
   return { model, async search({messages, maxTokens, signal}) {
     if (!key) fail("DOCUMENT_MODEL_NOT_CONFIGURED");
+    const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(90000)].filter(Boolean));
     let response;
     try {
       response=await fetchImpl("https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation", {
-        method:"POST",redirect:"error",signal:AbortSignal.any([signal,AbortSignal.timeout(90000)].filter(Boolean)),
+        method:"POST",redirect:"error",signal:requestSignal,
         headers:{"Content-Type":"application/json",Authorization:`Bearer ${key}`,"X-DashScope-SSE":"enable"},
         body:JSON.stringify({model,input:{messages:messages.map(m=>({role:m.role,content:[{text:m.content}]}))},parameters:{max_tokens:maxTokens,
           temperature:0,enable_thinking:false,incremental_output:true,result_format:"message",enable_search:true,
@@ -19,12 +20,17 @@ export function createDocumentModel({ env = process.env, fetchImpl = fetch } = {
     } catch { fail("DOCUMENT_MODEL_TIMEOUT"); }
     if(!response.ok){await response.body?.cancel();fail(response.status===401||response.status===403?"DOCUMENT_MODEL_AUTH":response.status===429?"DOCUMENT_MODEL_RATE_LIMIT":"DOCUMENT_MODEL_UNAVAILABLE");}
     let content="",usage={},searched=false,bytes=0,pending="";
+    const sources=new Map();
     function accept(chunk) {
       if(chunk.code)fail("DOCUMENT_MODEL_UNAVAILABLE");
       if(chunk.output?.choices?.[0]?.finish_reason==="length")fail("DOCUMENT_MODEL_INVALID_OUTPUT");
       const part=chunk.output?.choices?.[0]?.message?.content;
       content+=typeof part==="string"?part:Array.isArray(part)?part.map(p=>p.text||"").join(""):"";
       if(chunk.usage)usage=chunk.usage;
+      for(const info of [chunk.output?.search_info,chunk.search_info])for(const source of info?.search_results||[]) {
+        if(typeof source.url==="string"&&source.url.length<=2048&&/^https?:\/\//.test(source.url)&&sources.size<20)
+          sources.set(source.url,{url:source.url,title:typeof source.title==="string"?source.title.slice(0,300):""});
+      }
       if(chunk.usage?.plugins?.search?.count>0 || (chunk.output?.search_info?.search_results||chunk.search_info?.search_results)?.length)searched=true;
     }
     const reader=response.body?.getReader();if(!reader)fail("DOCUMENT_MODEL_INVALID_OUTPUT");
@@ -36,10 +42,10 @@ export function createDocumentModel({ env = process.env, fetchImpl = fetch } = {
         if(sse){let end;while((end=pending.indexOf("\n\n"))>=0){event(pending.slice(0,end));pending=pending.slice(end+2);}}
       }
       pending+=decoder.decode();if(pending.trim()){if(sse)event(pending);else accept(JSON.parse(pending));}
-    } catch(error) {if(error instanceof AccessError)throw error;fail("DOCUMENT_MODEL_INVALID_OUTPUT");}
-    finally {await reader.cancel().catch(()=>{});reader.releaseLock();}
+    } catch(error) {if(error instanceof AccessError)throw error;fail(requestSignal.aborted?"DOCUMENT_MODEL_TIMEOUT":"DOCUMENT_MODEL_INVALID_OUTPUT");}
+    finally {void reader.cancel().catch(()=>{});reader.releaseLock();}
     if(!content||!searched)fail("DOCUMENT_SEARCH_UNCONFIRMED");
-    return {message:{content},usage};
+    return {message:{content},usage,sources:[...sources.values()]};
   }, async complete({messages, tools, maxTokens, signal}) {
     if (!key) fail("DOCUMENT_MODEL_NOT_CONFIGURED");
     let response;

@@ -33,6 +33,7 @@ export default function ResourceAdmin({
     transfer = useRef<XMLHttpRequest | null>(null);
   const [dragging, setDragging] = useState(false);
   const [category,setCategory]=useState<"archive"|"score">("archive");
+  const [originalTitle,setOriginalTitle]=useState(""),[authorHint,setAuthorHint]=useState(""),[titleConfirmed,setTitleConfirmed]=useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const busy = phase !== "ready" && phase !== "done";
   const ext = file?.name.match(/\.[^.]+$/)?.[0] || "";
@@ -75,6 +76,7 @@ export default function ResourceAdmin({
       setError("文件为空，请重新选择。");
       return;
     }
+    if(category==="score"&&originalTitle.trim()&&!titleConfirmed){setError("请先核对原文曲名，并勾选确认后上传。");return;}
     requestRef.current = true;
     setError("");
     setConflict(null);
@@ -91,7 +93,8 @@ export default function ResourceAdmin({
             filename,
             bytes: file.size,
             sha256,
-            category:overwrite?.category==="handbook"?undefined:category,
+            category:overwrite?.category==="handbook"&&category==="archive"?undefined:category,
+            ...(category==="score"&&originalTitle.trim()?{scoreSearch:{originalTitle:originalTitle.trim(),authorHint:authorHint.trim(),confirmed:titleConfirmed}}:{}),
             ...(overwrite
               ? { overwrite: overwrite.id, revision: overwrite.updated }
               : {}),
@@ -204,6 +207,7 @@ export default function ResourceAdmin({
     pendingId.current = null;
     setFile(next);
     setCategory("archive");
+    setOriginalTitle("");setAuthorHint("");setTitleConfirmed(false);
     setName(next ? next.name.replace(/\.[^.]+$/, "") : "");
     setConflict(null);
     setError("");
@@ -323,12 +327,25 @@ export default function ResourceAdmin({
                 </label>
                 <label className="wide-field">文件类型<select aria-label="文件类型" value={category} disabled={busy} onChange={event=>{pendingId.current=null;setCategory(event.target.value as "archive"|"score");}}>
                   <option value="archive">普通文档</option><option value="score">曲谱</option>
-                </select></label></>
+                </select></label>
+                {category==="score"&&<fieldset className="score-name-fields wide-field">
+                  <legend>原文曲名核对</legend>
+                  <p className="muted">外文曲谱建议填写原文名称。确认后直接按原名搜索歌词，跳过自动名称对应；中文原作也可填写原名。</p>
+                  <label>原文曲名（选填）<input aria-label="原文曲名" value={originalTitle} maxLength={200} disabled={busy}
+                    onChange={event=>{pendingId.current=null;setOriginalTitle(event.target.value);setTitleConfirmed(false);}} placeholder="填写曲谱上的原文名称"/></label>
+                  {originalTitle.trim()&&<>
+                    <label>作者线索（选填）<input aria-label="作者线索" value={authorHint} maxLength={300} disabled={busy}
+                      onChange={event=>{pendingId.current=null;setAuthorHint(event.target.value);setTitleConfirmed(false);}} placeholder="例如作曲、作词或编曲者"/></label>
+                    <label className="score-name-confirm"><input type="checkbox" checked={titleConfirmed} disabled={busy} required
+                      onChange={event=>{pendingId.current=null;setTitleConfirmed(event.target.checked);}}/>我已核对，原文曲名对应本次上传的曲谱</label>
+                  </>}
+                </fieldset>}
+                </>
               )}
             </div>
             {file && (
               <p className="muted naming-hint">
-                {category==="score"?"曲谱仅按文件名联网查找词曲作者和歌词，结果需要人工复核。请尽量在文件名中保留原文曲名和作者。":"曲谱和配套音频请使用曲目完整名称。"}
+                {category==="score"?(originalTitle.trim()?(titleConfirmed?"将按已确认的原文曲名搜索。歌词及词曲作者仍需要人工复核。":"请核对原文曲名并勾选确认。"):"未填写原文曲名时，将先尝试根据文件名确认作品；无法对应时保留待核对提示。人工填写原名可跳过这一步。"):"曲谱和配套音频请使用曲目完整名称。"}
               </p>
             )}
             {conflict && (
