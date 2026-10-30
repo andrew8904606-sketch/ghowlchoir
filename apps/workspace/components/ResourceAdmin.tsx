@@ -32,6 +32,7 @@ export default function ResourceAdmin({
   const pendingId = useRef<string | null>(null),
     transfer = useRef<XMLHttpRequest | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [category,setCategory]=useState<"archive"|"score">("archive");
   const fileInput = useRef<HTMLInputElement>(null);
   const busy = phase !== "ready" && phase !== "done";
   const ext = file?.name.match(/\.[^.]+$/)?.[0] || "";
@@ -90,6 +91,7 @@ export default function ResourceAdmin({
             filename,
             bytes: file.size,
             sha256,
+            category:overwrite?.category==="handbook"?undefined:category,
             ...(overwrite
               ? { overwrite: overwrite.id, revision: overwrite.updated }
               : {}),
@@ -201,6 +203,7 @@ export default function ResourceAdmin({
   function choose(next: File | null) {
     pendingId.current = null;
     setFile(next);
+    setCategory("archive");
     setName(next ? next.name.replace(/\.[^.]+$/, "") : "");
     setConflict(null);
     setError("");
@@ -299,7 +302,7 @@ export default function ResourceAdmin({
             </div>
             <div className="admin-fields">
               {file && (
-                <label className="wide-field">
+                <><label className="wide-field">
                   文件名称
                   <div className="filename-input">
                     <input
@@ -318,11 +321,14 @@ export default function ResourceAdmin({
                     <span>{ext}</span>
                   </div>
                 </label>
+                <label className="wide-field">文件类型<select aria-label="文件类型" value={category} disabled={busy} onChange={event=>{pendingId.current=null;setCategory(event.target.value as "archive"|"score");}}>
+                  <option value="archive">普通文档</option><option value="score">曲谱</option>
+                </select></label></>
               )}
             </div>
             {file && (
               <p className="muted naming-hint">
-                曲谱和配套音频请使用曲目完整名称。
+                {category==="score"?"曲谱仅按文件名联网查找词曲作者和歌词，结果需要人工复核。请尽量在文件名中保留原文曲名和作者。":"曲谱和配套音频请使用曲目完整名称。"}
               </p>
             )}
             {conflict && (
@@ -390,7 +396,7 @@ export default function ResourceAdmin({
             {!conflict && (
               <div className="upload-submit">
                 <p className="muted">
-                  支持的文字文件将在保存后整理摘要与关键词。
+                  {category==="score"?"保存后将联网整理词曲作者与歌词，结果需人工复核。":"支持的文字文件将在保存后整理摘要与关键词。"}
                 </p>
                 <button
                   type="submit"

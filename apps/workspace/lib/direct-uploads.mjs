@@ -21,12 +21,13 @@ export function createDirectUploads({ store, repo, cos, reauthorize, removePrevi
     }
     await mark(id, operation, { phase: cleanupPending ? "old-file-cleanup-pending" : "complete" }).catch(() => {});
     const resource = await repo.get(operation.resourceId);
-    return { id: operation.resourceId, cleanupPending, documentVersion: resource?.documentVersion, generation: resource?.generation?.state === "waiting_file" ? initialGeneration(operation.filename,operation.bytes,generationConfigured) : resource?.generation };
+    return { id: operation.resourceId, cleanupPending, documentVersion: resource?.documentVersion, generation: resource?.generation?.state === "waiting_file" ? initialGeneration(operation.filename,operation.bytes,generationConfigured,resource?.category) : resource?.generation };
   }
   return {
     async start(actor, input) {
       allowed(actor);
-      const { filename, bytes, overwrite, revision, sha256 } = input || {};
+      const { filename, bytes, overwrite, revision, sha256, category } = input || {};
+      if(category!==undefined&&!["archive","score"].includes(category))throw new AccessError("INVALID_INPUT",400);
       if (sha256 !== undefined && (typeof sha256 !== "string" || !/^[a-f0-9]{64}$/.test(sha256))) throw new AccessError("INVALID_INPUT", 400);
       if (!validFilename(filename) || !Number.isSafeInteger(bytes) || bytes <= 0) throw new AccessError("INVALID_INPUT", 400);
       if (bytes > 5 * 1024 ** 3) throw new AccessError("COS_FILE_TOO_LARGE", 413);
@@ -41,7 +42,7 @@ export function createDirectUploads({ store, repo, cos, reauthorize, removePrevi
       if (!existing && overwrite) throw new AccessError("FILE_CHANGED", 409);
       const id = randomUUID(), resourceId = existing?.id || randomUUID(), expiresAt = Date.now() + cos.uploadTtl() * 1000;
       const settings = cos.settings();
-      const operation = { type: "cos-upload", actorId: actor.id, resourceId, filename, bytes, expiresAt, sha256:sha256||null,
+      const operation = { type: "cos-upload", actorId: actor.id, resourceId, filename, bytes, expiresAt, sha256:sha256||null,category:category||existing?.category||"archive",
         storageProvider: "cos", storageBucket: settings.Bucket, storageRegion: settings.Region,
         storageKey: `archives/incoming/${id}.${ext}`, publishedKey: `archives/${id}.${ext}`,
         previous: existing || null, phase: "authorizing", created: new Date().toISOString(),
@@ -90,7 +91,7 @@ export function createDirectUploads({ store, repo, cos, reauthorize, removePrevi
         if (copied.bytes !== operation.bytes) throw new AccessError("COS_OBJECT_SIZE_MISMATCH", 409);
       }
       const metadata = { filename: operation.filename, title: operation.filename, summary: "", year: "", version: "",
-        category: operation.previous?.category || "archive", department: operation.previous?.department || "all",
+        category: operation.category || operation.previous?.category || "archive", department: operation.previous?.department || "all",
         previewMode: "none", previewCurrent: false, bytes: original.bytes, updated: new Date().toISOString(),
         keywords: [], automaticKeywords: [], mime: "application/octet-stream", source: "website-upload", transferBlocked: false, sha256: operation.sha256||null,
         documentVersion:id,

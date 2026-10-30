@@ -66,3 +66,18 @@ test("a late missing-original result cannot erase a replacement index", async ()
   await repo.forgetMissing("race", "archives/new.pdf");
   assert.equal(await repo.get("race"), null);
 });
+
+test("manual summaries override late generation, survive refresh and reject stale edits",async()=>{
+  const data=new Map(),store={get:async k=>structuredClone(data.get(k)||null),put:async(k,v)=>data.set(k,structuredClone(v)),list:async p=>[...data.keys()].filter(k=>k.startsWith(p+'/')),delete:async k=>data.delete(k)};
+  const repo=createRepository(store),second=createRepository(store);
+  await repo.reserve({id:'summary',filename:'file.pdf',storageKey:'archives/old.pdf',documentVersion:'v1',sha256:'hash',summary:'',updated:'2026-01-01'});await repo.publish('summary','actor');
+  const before=await repo.get('summary');await repo.editSummary('summary',{summary:'人工修改\n保留换行',revision:before.summaryRevision});
+  await store.put('document-results/v1',{resourceId:'summary',sourceSha256:'hash',summary:'迟到的模型结果',automaticKeywords:[],summarySource:'web-search',summaryReviewRequired:true});
+  let row=await second.get('summary');assert.equal(row.summary,'人工修改\n保留换行');assert.equal(row.summaryReviewRequired,true);
+  await assert.rejects(repo.editSummary('summary',{summary:'过期输入',revision:before.summaryRevision}),{code:'SUMMARY_CHANGED'});
+  await assert.rejects(repo.editSummary('summary',{summary:'a'.repeat(24001),revision:row.summaryRevision}),{code:'INVALID_SUMMARY'});
+  await repo.editSummary('summary',{summary:'',revision:row.summaryRevision});assert.equal((await repo.get('summary')).summary,'');
+  row=await repo.get('summary');await repo.replace('summary','archives/old.pdf',{storageKey:'archives/new.pdf',documentVersion:'v2',summary:'新文件'});
+  assert.equal((await second.get('summary')).summary,'新文件');
+  await assert.rejects(repo.editSummary('summary',{summary:'旧版本修改',revision:row.summaryRevision}),{code:'SUMMARY_CHANGED'});
+});

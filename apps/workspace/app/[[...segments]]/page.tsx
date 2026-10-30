@@ -7,6 +7,7 @@ import ResourceAdmin from "../../components/ResourceAdmin";
 import DownloadButton from "../../components/DownloadButton";
 import WorkspaceShell from "../../components/WorkspaceShell";
 import Icon from "../../components/Icon";
+import SummaryEditor from "../../components/SummaryEditor";
 export const dynamic = "force-dynamic";
 export default async function Workspace({
   params,
@@ -151,13 +152,8 @@ export default async function Workspace({
                 <dd>{resource.version}</dd>
               </div>
             )}
-            {resource.summary && (
-              <div>
-                <dt>文件描述</dt>
-                <dd>{resource.summary}</dd>
-              </div>
-            )}
           </dl>
+          <SummaryEditor resource={publicMetadata(resource)} />
           <DownloadButton
             id={resource.id}
             filename={resource.filename}

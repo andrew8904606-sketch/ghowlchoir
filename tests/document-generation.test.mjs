@@ -109,3 +109,40 @@ test("canonical numeric arguments work and exhausted reading/repair tools force 
   }});
   await provider.complete({messages:[],tools:[],maxTokens:10});assert.equal(payload.tool_choice,"none");assert.equal(payload.tools,undefined);
 });
+
+test("score search never reads source, stores a mandatory review flag and cleans jobs",async()=>{
+  let searches=0;
+  const f=await setup({async search({messages}){
+    searches++;assert.match(messages[1].content,/你看/);assert(!JSON.stringify(messages).includes('CHANNEL-731'));
+    return {message:{content:JSON.stringify({summary:"作词：待核对\n作曲：待核对\n歌词：待核对",keywords:["你看"],reading_issues:[]})}};
+  },async complete(){assert.fail('score must not use the text workflow');}});
+  await f.store.put('resources/'+f.id,{...f.resource,filename:'你看.pdf',category:'score',sha256:null,bytes:1000000000});
+  const ticket=await f.service.start(actor,{version:f.version,conversation:f.version},async()=>actor);
+  assert.equal(ticket.method,'score-search');assert.equal(ticket.chunks,undefined);
+  await assert.rejects(f.service.finish({...actor,id:'other'},{version:f.version,id:ticket.id},async()=>actor),{code:'NOT_FOUND'});
+  await Promise.all([f.service.finish(actor,{version:f.version,id:ticket.id},async()=>actor),f.service.finish(actor,{version:f.version,id:ticket.id},async()=>actor)]);
+  const row=await f.repo.get(f.id);assert.equal(searches,1);assert.equal(row.summaryReviewRequired,true);assert.equal(row.summarySource,'web-search');
+  assert.equal(row.generation.state,'complete');assert.equal(await f.store.get('document-jobs/'+f.version),null);
+});
+test("late score search cannot publish onto a replaced file",async()=>{
+  let reached,proceed;const arrived=new Promise(r=>reached=r),gate=new Promise(r=>proceed=r);
+  const f=await setup({async search(){reached();await gate;return {message:{content:JSON.stringify({summary:'旧曲歌词',keywords:[],reading_issues:[]})}};}});
+  await f.store.put('resources/'+f.id,{...f.resource,filename:'旧曲.pdf',category:'score'});
+  const ticket=await f.service.start(actor,{version:f.version,conversation:f.version},async()=>actor);
+  const pending=f.service.finish(actor,{version:f.version,id:ticket.id},async()=>actor);await arrived;
+  await f.repo.replace(f.id,f.resource.storageKey,{documentVersion:randomUUID(),storageKey:'archives/new.pdf',summary:''});
+  proceed();await assert.rejects(pending,{code:'FILE_CHANGED'});assert.equal(await f.store.get('document-results/'+f.version),null);
+});
+test("native score search requires actual search evidence and rejects truncated output",async()=>{
+  let request;
+  const model=createDocumentModel({env:{DASHSCOPE_API_KEY:'private-test-key'},fetchImpl:async(url,options)=>{
+    request=JSON.parse(options.body);return new Response('data: '+JSON.stringify({output:{choices:[{message:{content:[{text:'{}'}]},finish_reason:'stop'}]},usage:{plugins:{search:{count:1}}}})+'\n\n',{headers:{'Content-Type':'text/event-stream'}});
+  }});
+  const result=await model.search({messages:[{role:'user',content:'曲名'}],maxTokens:100});assert.equal(result.message.content,'{}');
+  assert.equal(request.parameters.enable_search,true);assert.equal(request.parameters.search_options.forced_search,true);
+  assert.deepEqual(request.input.messages,[{role:'user',content:[{text:'曲名'}]}]);
+  for(const choice of [{message:{content:[{text:'{}'}]},finish_reason:'stop'},{message:{content:[{text:'{}'}]},finish_reason:'length'}]){
+    const noSearch=createDocumentModel({env:{DASHSCOPE_API_KEY:'test'},fetchImpl:async()=>Response.json({output:{choices:[choice]}})});
+    await assert.rejects(noSearch.search({messages:[],maxTokens:10}),{code:choice.finish_reason==='length'?'DOCUMENT_MODEL_INVALID_OUTPUT':'DOCUMENT_SEARCH_UNCONFIRMED'});
+  }
+});

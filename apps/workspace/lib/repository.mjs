@@ -3,6 +3,8 @@ import { store } from "./store.mjs";
 import { AccessError } from "./policy.mjs";
 import { effectiveKeywords } from "./library-search.mjs";
 import { generationActive } from "./document-generation-state.mjs";
+import { summaryBinding, summaryRevision, validateSummary } from "./resource-summary.mjs";
+import { encryptedRecordBytes } from "./document-budget.mjs";
 export function createRepository(s) {
   const missingKey = (id, storageKey) => "missing/" + id + "/" + createHash("sha256").update(storageKey).digest("hex");
   const valid = (id) => {
@@ -20,14 +22,18 @@ export function createRepository(s) {
         const result = await s.get("document-results/" + r.documentVersion);
         if (result && (!result.state || result.state === "complete") && typeof result.summary === "string" && Array.isArray(result.automaticKeywords) && result.resourceId === r.id && result.sourceSha256 === r.sha256) {
           r.summary = result.summary; r.automaticKeywords = result.automaticKeywords;
+          if(result.summarySource){r.summarySource=result.summarySource;r.summaryReviewRequired=result.summaryReviewRequired===true;}
           r.generation = { state:"complete", readingIssues:result.readingIssues };
         } else {
           const job = await s.get("document-jobs/" + r.documentVersion);
           r.generation = job?.resourceId === r.id ? {state:generationActive(job.state) && job.deadline<Date.now()?"interrupted":job.state,
-            code:job.code,updated:job.updated,sections:job.sections,tables:job.tables,textBytes:job.textBytes} : {state:"waiting_file"};
+            code:job.code,method:job.method,updated:job.updated,sections:job.sections,tables:job.tables,textBytes:job.textBytes} : {state:"waiting_file",...(r.category==="score"?{method:"score-search"}:{})};
         }
       }
       delete r.generationInitial;
+      const summaryEdit=await s.get("summary-edits/"+id);
+      if(summaryEdit?.binding===summaryBinding(r)){r.summary=summaryEdit.summary;r.summaryRevision=summaryEdit.revision;}
+      r.summaryRevision=summaryRevision(r);
       const edits = await Promise.all((await s.list("keyword-edits/" + id)).map(k => s.get(k)));
       r.keywordItems = effectiveKeywords(r, edits.filter(Boolean));
       r.keywords = r.keywordItems.map(w => w.value);
@@ -111,6 +117,17 @@ export function createRepository(s) {
       await s.put(key, word);
       return word;
     },
+    async editSummary(id, edit) {
+      id=valid(id);
+      const resource=await this.get(id);
+      if(!resource||resource.status!=="published")throw new AccessError("NOT_FOUND",404);
+      const summary=validateSummary(edit.summary);
+      if(edit.revision!==resource.summaryRevision)throw new AccessError("SUMMARY_CHANGED",409);
+      const record={binding:summaryBinding(resource),summary,revision:randomUUID()};
+      const result=resource.documentVersion?await s.get("document-results/"+resource.documentVersion):null;
+      if(encryptedRecordBytes(record)+(result?encryptedRecordBytes(result):0)+512>100*1024)throw new AccessError("SUMMARY_TOO_LARGE",400);
+      await s.put("summary-edits/"+id,record);
+    },
     async forgetMissing(id, expectedKey) {
       // Only called after a confirmed upstream 404 for this exact original.
       id = valid(id);
@@ -127,6 +144,7 @@ export function createRepository(s) {
       await this.audit(actorId, id, "delete", "allowed");
       // Permanent per-resource deletion wins over late upload completion.
       await s.put("withdrawals/" + id, { deleted: true, storageKey: expectedKey, actorId, at: new Date().toISOString() });
+      await s.delete("summary-edits/"+id).catch(()=>{});
       if(current.documentVersion) {
         await s.delete("document-results/"+current.documentVersion).catch(()=>{});
         await s.delete("document-jobs/"+current.documentVersion).catch(()=>{});

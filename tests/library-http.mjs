@@ -41,7 +41,7 @@ try {
   const generationService=createDocumentGeneration({store,repo,model:{model:protocolModel.model,async complete(input){
     if(generationModelFailure){generationModelFailure=false;throw Object.assign(new Error("controlled provider failure"),{code:"DOCUMENT_MODEL_RATE_LIMIT",status:503});}
     return protocolModel.complete(input);
-  }}});
+  },async search(){return {message:{content:JSON.stringify({summary:"作词：待核对\n作曲：待核对\n歌词：联网测试歌词",keywords:["联网曲谱"],reading_issues:[]})}};}}});
   await context.route(base+"/document-generation?**",async route=>{
     try {
       if(generationUnavailable){generationUnavailable=false;await route.fulfill({status:503,json:{code:"SERVICE_UNAVAILABLE",requestId:"12345678-1234-4234-8234-123456789abc"}});return;}
@@ -89,6 +89,20 @@ try {
   await page.getByRole("link", { name: "查看这份资料" }).click();
   await page.getByRole("button", { name: "修改关键词 CHANNEL-731", exact: true }).waitFor();
   await page.getByRole("heading", { name: "文件描述", exact: true }).waitFor();
+  await page.getByRole('button',{name:'编辑摘要',exact:true}).click();
+  await page.getByLabel('摘要内容',{exact:true}).fill('人工修订的文件描述\n活动时间10月29日。');
+  await page.getByRole('button',{name:'保存摘要',exact:true}).click();
+  await page.getByRole('button',{name:'编辑摘要',exact:true}).waitFor();
+  await page.getByText('人工修订的文件描述',{exact:false}).first().waitFor();
+  await page.reload();await page.getByRole('button',{name:'编辑摘要',exact:true}).waitFor();
+  assert.equal((await repo.get(row.id)).summary,'人工修订的文件描述\n活动时间10月29日。');
+  await page.goto(base+'/library/'+row.id);
+  await page.getByRole('button',{name:'编辑摘要',exact:true}).click();
+  await page.getByLabel('摘要内容',{exact:true}).fill('从文件详情页修改摘要。');
+  await page.getByRole('button',{name:'保存摘要',exact:true}).click();
+  await page.getByRole('button',{name:'编辑摘要',exact:true}).waitFor();
+  await page.goto(base+'/library?file='+row.id);
+
   assert.equal(await page.getByLabel("文件处理状态",{exact:true}).count(),0);
   assert.equal(await page.getByRole("link",{name:"独立解析验证 →"}).count(),0);
   assert.equal(await store.get("document-jobs/"+row.documentVersion),null);
@@ -125,6 +139,8 @@ try {
   const otherHeaders = { Cookie: `choir-session=${otherToken}`, Origin: base };
   assert.equal((await context.request.get(base + `/api/resources/${row.id}/download`, { headers: otherHeaders })).status(), 404);
   assert.equal((await context.request.patch(base + `/api/resources/${row.id}/keywords`, { headers: otherHeaders, data: { value: "blocked" } })).status(), 404);
+  assert.equal((await context.request.patch(base+`/api/resources/${row.id}/summary`,{headers:otherHeaders,data:{summary:'blocked',revision:overwritten.summaryRevision}})).status(),404);
+  assert.equal((await context.request.patch(base+`/api/resources/${row.id}/summary`,{headers:{Origin:'https://evil.test'},data:{summary:'blocked',revision:overwritten.summaryRevision}})).status(),403);
   // Published originals never receive browser PUT grants, so old copies can be removed immediately.
   await assert.rejects(readFile(path.join(env.CHOIR_COS_FIXTURE, row.storageKey)), {code:'ENOENT'});
   // The application API receives JSON only, never an original body.
@@ -229,6 +245,28 @@ try {
   await page.getByText("摘要与关键词已生成并保存。",{exact:true}).waitFor();
   await page.getByRole("link",{name:"查看这份资料",exact:true}).click();
   await page.getByRole("button",{name:"修改关键词 CHANNEL-731",exact:true}).waitFor();
+  // Score uploads use filename-only search, with no source chunk or extraction.
+  const generationActions=[];
+  const watch=request=>{if(request.url().includes('/document-generation?'))generationActions.push(new URL(request.url()).searchParams.get('action'));};
+  page.on('request',watch);
+  await page.goto(base+'/admin/resources');
+  await page.getByLabel('选择文件',{exact:true}).setInputFiles({name:'联网曲谱.png',mimeType:'image/png',buffer:Buffer.from('not-an-image-no-parser-needed')});
+  await page.getByLabel('文件类型',{exact:true}).selectOption('score');
+  await page.getByRole('button',{name:'上传',exact:true}).click();
+  await page.getByText('摘要与关键词已生成并保存。',{exact:true}).waitFor();
+  assert.deepEqual(generationActions,['start','finish']);page.off('request',watch);
+  const score=(await repo.list()).find(item=>item.filename==='联网曲谱.png');assert.equal(score.category,'score');assert.equal(score.summaryReviewRequired,true);
+  await page.getByRole('link',{name:'查看这份资料',exact:true}).click();
+  await page.getByText('需要人工复核：词曲作者与歌词来自联网搜索，未核对上传曲谱。',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'编辑摘要',exact:true}).click();
+  await page.getByLabel('摘要内容',{exact:true}).fill('人工纠正的歌词\n保留原文换行');
+  await page.setViewportSize({width:390,height:844});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  await page.screenshot({path:'.qa/screenshots/summary-edit-mobile.png',fullPage:true});
+  await page.getByRole('button',{name:'保存摘要',exact:true}).click();await page.getByRole('button',{name:'编辑摘要',exact:true}).waitFor();
+  await page.reload();assert.equal((await repo.get(score.id)).summary,'人工纠正的歌词\n保留原文换行');
+  assert.equal((await repo.get(score.id)).summaryReviewRequired,true);
+  assert.equal(await store.get('document-jobs/'+score.documentVersion),null);
   // Independent probe states use a controlled adapter, separate from generation above.
   let probeState = "receiving", probeFailure = false, releaseProbe;
   const probeGate = new Promise(resolve => { releaseProbe = resolve; });
@@ -275,6 +313,6 @@ try {
   const token = await identity.login("librarytest", "Test-password-928!"); await identity.revoke("test@example.test");
   assert.equal((await context.request.get(base + "/api/resources", { headers: { Cookie: `choir-session=${token}` } })).status(), 403);
   assert.deepEqual(errors, []);
-  console.log("PASS: normal upload (8 MiB) automatically invokes real extraction and the bounded tool loop; version-bound metadata saved, summary/keywords displayed, model failure and wrong-source retry recover, manual edits survive replacement; download/delete/search/CSRF and probe-state regressions pass. Agent execution uses the real local service with a controlled model; COS and persistence are isolated fixtures, no real cloud writes.");
+  console.log("PASS: normal upload (8 MiB) automatically invokes real extraction and the bounded tool loop; version-bound metadata saved, summary editing works in list/detail and survives refresh; score upload skips source delivery and preserves manual-review notice; model failure and wrong-source retry recover, manual keywords survive replacement; download/delete/search/CSRF and probe-state regressions pass. Agent execution uses the real local service with a controlled model; COS and persistence are isolated fixtures, no real cloud writes.");
 } catch (error) { console.error(logs.slice(-5000)); throw error; }
 finally { await browser?.close(); server.kill("SIGTERM"); server.stdout.destroy(); server.stderr.destroy(); server.unref(); }

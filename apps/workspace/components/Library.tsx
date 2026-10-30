@@ -6,6 +6,7 @@ import { searchResources } from "../lib/library-search.mjs";
 import { responseFeedback } from "../lib/file-feedback.mjs";
 import DownloadButton from "./DownloadButton";
 import DeleteButton from "./DeleteButton";
+import SummaryEditor from "./SummaryEditor";
 type Word = NonNullable<Resource["keywordItems"]>[number];
 export default function Library({
   resources,
@@ -28,6 +29,7 @@ export default function Library({
   const [saving, setSaving] = useState(false),
     [error, setError] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  const [summaryDirty,setSummaryDirty]=useState(false),[summaryBusy,setSummaryBusy]=useState(false),[summaryEpoch,setSummaryEpoch]=useState(0);
   const baseline = useMemo(
     () => items.filter((r) => !scores || r.category === "score"),
     [items, scores],
@@ -77,6 +79,8 @@ export default function Library({
     if (editing) keywordInput.current?.focus();
   }, [editing?.resourceId, editing?.word?.id]);
   function canLeave() {
+    if(summaryBusy)return false;
+    if(summaryDirty){if(!window.confirm("放弃这份摘要尚未保存的修改吗？"))return false;setSummaryDirty(false);setSummaryEpoch(value=>value+1);}
     return (
       !savingRef.current &&
       (!editing || window.confirm("放弃这条关键词尚未提交的修改吗？"))
@@ -258,6 +262,7 @@ export default function Library({
               <div className="resource-copy">
                 <h3>{r.filename}</h3>
                 {r.summary && <p className="resource-summary">{r.summary}</p>}
+                {r.summaryReviewRequired&&<p className="summary-review-note">联网整理 · 需要人工复核</p>}
                 <div className="resource-meta">
                   <span>
                     {Number.isFinite(Date.parse(r.updated))
@@ -330,12 +335,8 @@ export default function Library({
                 hidden={!expanded}
                 aria-label={`${r.filename}的检索关键词`}
               >
-                {r.summary && (
-                  <>
-                    <h4>文件描述</h4>
-                    <p>{r.summary}</p>
-                  </>
-                )}
+                {expanded&&<SummaryEditor key={`${r.id}:${summaryEpoch}`} resource={r} onDirtyChange={setSummaryDirty} onBusyChange={setSummaryBusy}
+                  onSaved={item=>setItems(rows=>rows.map(row=>row.id===item.id?item:row))}/>}
                 <h4>检索关键词</h4>
                 {!(r.keywordItems || []).length && (
                   <p className="muted">暂无关键词，可点击“＋ 添加”补充。</p>

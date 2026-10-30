@@ -1,13 +1,16 @@
 // Shared display contract. No credentials or runtime configuration in this module.
 export const DOCUMENT_FORMATS = ["pdf", "docx", "doc", "xlsx", "txt", "md"];
-export function initialGeneration(filename, bytes, configured) {
+export function initialGeneration(filename, bytes, configured, category) {
+  if(category==="score")return configured?{state:"waiting_file",method:"score-search"}:{state:"not_configured",code:"DOCUMENT_MODEL_NOT_CONFIGURED",method:"score-search"};
   if (!DOCUMENT_FORMATS.includes(filename.split(".").at(-1).toLowerCase())) return { state: "unsupported", code: "DOCUMENT_FORMAT_UNSUPPORTED" };
   if (bytes > 100 * 1024 * 1024) return { state: "unsupported", code: "DOCUMENT_TOO_LARGE" };
   return configured ? { state: "waiting_file" } : { state: "not_configured", code: "DOCUMENT_MODEL_NOT_CONFIGURED" };
 }
-export const generationActive = state => ["receiving", "parsing", "generating", "saving"].includes(state);
+export const generationActive = state => ["receiving", "parsing", "generating", "saving", "searching"].includes(state);
 export function generationMessage(job) {
+  if(job?.state==="waiting_file"&&job.method==="score-search")return "原件已保存，准备联网查找词曲作者与歌词。";
   return ({ waiting_file: "原件已保存，等待交付解析内容。", receiving: "正在接收用于解析的文件，请保持页面打开。",
+    searching:"正在联网查找词曲作者与歌词，结果需要人工复核。",
     parsing: "文件已交付后台，正在提取文字。", generating: "文字已提取，正在生成摘要与关键词。", saving: "正在保存生成结果。",
     complete: "摘要与关键词已生成并保存。", failed: "自动整理未完成，原件已保留。", interrupted: "处理已中断，需要重新选择原件重试。",
     unsupported: "这种文件或文件大小暂不支持自动整理，原件已保存。", not_configured: "自动整理尚未配置百炼服务，原件已保存。",
@@ -15,6 +18,7 @@ export function generationMessage(job) {
 }
 export function generationFailure(code) {
   return ({ DOCUMENT_MODEL_NOT_CONFIGURED: "请联系管理员配置百炼服务后重试。",
+    DOCUMENT_SEARCH_UNCONFIRMED:"未能确认联网搜索已执行，本次未保存曲谱简介，请稍后重试或手动填写。",
     SERVICE_UNAVAILABLE:"自动整理服务暂时不可用，原件已保存。请稍后重试。",
     NOT_FOUND:"整理入口暂时无法确认这份资料，请将问题编号提供给管理员核对。",
     DOCUMENT_AGENT_REQUEST_INVALID:"解析服务的请求接口不兼容，请联系管理员核对部署版本。",

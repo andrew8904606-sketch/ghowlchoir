@@ -1,10 +1,14 @@
 import { repository } from "./repository.mjs";
 import type { Actor } from "./session";
 import { resourceAllowed, AccessError } from "./policy.mjs";
+import { summaryRevision } from "./resource-summary.mjs";
 export type Resource = {
   id: string;
   title: string;
   summary: string;
+  summaryRevision?: string;
+  summarySource?: string;
+  summaryReviewRequired?: boolean;
   category: "archive" | "score" | "handbook";
   department: string;
   year: string;
@@ -26,7 +30,7 @@ export type Resource = {
   uploadState?: string;
   source?: string;
   documentVersion?: string;
-  generation?: { state:string; code?:string; updated?:string; completedAt?:string; sections?:number; tables?:number; textBytes?:number; readingIssues?:string[] };
+  generation?: { state:string; method?:string; code?:string; updated?:string; completedAt?:string; sections?:number; tables?:number; textBytes?:number; readingIssues?:string[] };
   transferBlocked?: boolean;
   sourceMissing?: boolean;
   keywords?: string[];
@@ -103,7 +107,7 @@ export async function getResource(actor: Actor, id: string): Promise<Resource> {
 }
 export function publicMetadata(r: Resource) {
   const { storageKey, previewStorageKey, storageProvider, storageBucket, storageRegion, uploadGrantExpiresAt, ...safe } = r;
-  return safe;
+  return {...safe,summaryRevision:summaryRevision(r)};
 }
 const local = globalThis as unknown as {
   resourceReviews?: Map<string, { expires: number; items: Resource[] }>;

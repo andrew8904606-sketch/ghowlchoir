@@ -1,9 +1,11 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createDocumentIngress } from "./document-ingress.mjs";
 import { generateDocumentMetadata } from "./document-generator.mjs";
+import { generateScoreMetadata } from "./score-generator.mjs";
 import { documentBudget, encryptedRecordBytes } from "./document-budget.mjs";
 import { generationActive, initialGeneration } from "./document-generation-state.mjs";
 import { AccessError, resourceAllowed } from "./policy.mjs";
+import { summaryBinding } from "./resource-summary.mjs";
 const fail = (code,status=409) => {throw new AccessError(code,status);};
 export function createDocumentGeneration({store,repo,model,configured=true,clock=Date.now}) {
   const locks=new Map(), running=new Map();
@@ -24,6 +26,23 @@ export function createDocumentGeneration({store,repo,model,configured=true,clock
     if(previous && previous.id!==context.id)fail("FILE_CHANGED");
     await store.put("document-jobs/"+context.version,{...previous,...extra,state,updated:new Date(clock()).toISOString()});
   }
+  const makeRecord=(context,value)=>({version:context.version,resourceId:context.resourceId,sourceSha256:context.sha256,
+    summary:value.summary,automaticKeywords:value.keywords.map(value=>({id:"auto-"+createHash("sha256").update(value.normalize("NFC")).digest("hex").slice(0,32),value})),
+    readingIssues:value.reading_issues,...(value.summarySource?{summarySource:value.summarySource,summaryReviewRequired:true}:{})});
+  async function fits(context,value,maxBytes) {
+    const edit=await store.get("summary-edits/"+context.resourceId);
+    const resource=await repo.get(context.resourceId);
+    return encryptedRecordBytes(makeRecord(context,value))+512+(edit&&resource&&edit.binding===summaryBinding(resource)?encryptedRecordBytes(edit):0)<=maxBytes;
+  }
+  async function saveResult(context,value,maxBytes) {
+    await authorize(await context.reauthorize(),context.version);
+    await write(context,"saving");
+    if(!await fits(context,value,maxBytes))fail("DOCUMENT_OUTPUT_BUDGET");
+    await store.put("document-results/"+context.version,makeRecord(context,value));
+    try{await authorize(await context.reauthorize(),context.version);}
+    catch(error){await store.delete("document-results/"+context.version);throw error;}
+    await store.delete("document-jobs/"+context.version).catch(()=>{});
+  }
   const ingress=createDocumentIngress({clock,beforeParse:async({sha256,context})=>{
     if(sha256!==context.sha256)fail("DOCUMENT_SOURCE_MISMATCH");
   },afterParse:async({filename,source,document,context})=>{
@@ -33,33 +52,29 @@ export function createDocumentGeneration({store,repo,model,configured=true,clock
     // Count the in-flight compact status and resource binding as well as the
     // encrypted result; after completion the status record is deleted.
     const reservedBytes=encryptedRecordBytes(await store.get("document-jobs/"+context.version))+512;
-    const makeRecord=value=>({version:context.version,resourceId:context.resourceId,sourceSha256:context.sha256,
-      summary:value.summary,automaticKeywords:value.keywords.map(value=>({id:"auto-"+createHash("sha256").update(value.normalize("NFC")).digest("hex").slice(0,32),value})),
-      readingIssues:value.reading_issues});
     const value=await generateDocumentMetadata({filename,source,document,model,budget,
-      signal:AbortSignal.timeout(Math.max(1,context.deadline-clock())),fits:value=>encryptedRecordBytes(makeRecord(value))+reservedBytes<=budget.maxBytes});
-    const fresh=await context.reauthorize();await authorize(fresh,context.version);
-    await write(context,"saving",counts);
-    const record=makeRecord(value);
-    if(encryptedRecordBytes(record)+reservedBytes>budget.maxBytes)fail("DOCUMENT_OUTPUT_BUDGET");
-    await store.put("document-results/"+context.version,record);
-    try {await authorize(await context.reauthorize(),context.version);}
-    catch(error){await store.delete("document-results/"+context.version);throw error;}
-    // Only the final compact result remains. No transcript or checkpoint in Blob.
-    await store.delete("document-jobs/"+context.version).catch(()=>{});
+      signal:AbortSignal.timeout(Math.max(1,context.deadline-clock())),fits:value=>encryptedRecordBytes(makeRecord(context,value))+reservedBytes<=budget.maxBytes});
+    await saveResult(context,value,budget.maxBytes);
   }});
   async function startInternal(actor,{version,conversation},reauthorize) {
     if(conversation!==version)fail("DOCUMENT_GENERATION_SESSION",400);
     const {operation,resource}=await authorize(actor,version);
     if(resource.generation?.state==="complete")return {complete:true};
-    const eligibility=initialGeneration(resource.filename,resource.bytes,configured);
+    const eligibility=initialGeneration(resource.filename,resource.bytes,configured,resource.category);
     if(eligibility.state!=="waiting_file")fail(eligibility.code,400);
-    if(!operation.sha256 || operation.sha256!==resource.sha256)fail("DOCUMENT_SOURCE_UNVERIFIED");
+    if(resource.category!=="score"&&(!operation.sha256 || operation.sha256!==resource.sha256))fail("DOCUMENT_SOURCE_UNVERIFIED");
     const previous=await store.get("document-jobs/"+version);
     if(previous && generationActive(previous.state) && previous.deadline>clock()) {
+      if(previous.actorId===actor.id && previous.method==="score-search")return previous.ticket;
       if(previous.actorId===actor.id && previous.state==="receiving") {
         try {ingress.status(actor.id,previous.id);return previous.ticket;}catch(error){if(error.code!=="DOCUMENT_CHANNEL_TASK_NOT_FOUND")throw error;}
       } else fail("DOCUMENT_GENERATION_RUNNING");
+    }
+    if(resource.category==="score") {
+      const id=randomUUID(),ticket={id,method:"score-search"};
+      await store.put("document-jobs/"+version,{id,version,resourceId:resource.id,actorId:actor.id,method:"score-search",state:"searching",
+        deadline:clock()+15*60*1000,ticket,updated:new Date(clock()).toISOString()});
+      return ticket;
     }
     const context={version,resourceId:resource.id,sha256:operation.sha256,reauthorize,deadline:clock()+15*60*1000};
     const ticket=ingress.start(actor.id,{filename:resource.filename,bytes:resource.bytes},context);context.id=ticket.id;
@@ -85,6 +100,20 @@ export function createDocumentGeneration({store,repo,model,configured=true,clock
       if(resource.generation?.state==="complete")return resource.generation;
       const job=await store.get("document-jobs/"+version);
       if(!job || job.actorId!==actor.id || job.id!==id)fail("NOT_FOUND",404);
+      if(job.method==="score-search") {
+        if(running.has(version))return running.get(version);
+        const context={version,id,resourceId:resource.id,sha256:resource.sha256||null,reauthorize};
+        const promise=(async()=>{
+          try {
+            if(job.deadline<=clock())fail("DOCUMENT_MODEL_TIMEOUT");
+            const maxBytes=32768;
+            const value=await generateScoreMetadata({filename:resource.filename,model,signal:AbortSignal.timeout(Math.max(1,job.deadline-clock()))});
+            await saveResult(context,value,maxBytes);
+            return (await repo.get(resource.id))?.generation;
+          } finally {running.delete(version);await store.delete("document-jobs/"+version).catch(()=>{});}
+        })();
+        running.set(version,promise);return promise;
+      }
       // Validate all chunks before recording backend ownership.
       const received=ingress.status(actor.id,id);
       if(received.state!=="receiving" || received.receivedBytes!==received.totalBytes)fail("DOCUMENT_CHANNEL_INCOMPLETE");

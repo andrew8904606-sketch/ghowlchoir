@@ -18,7 +18,7 @@ export async function uploadContentHash(file:File,filename:string) {
   try {return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",source)),b=>b.toString(16).padStart(2,"0")).join("");}
   finally{source.fill(0);}
 }
-export async function deliverForGeneration({file,version,onProgress,onReceived}:{file:File;version:string;onProgress:(percent:number)=>void;onReceived:()=>void}) {
+export async function deliverForGeneration({file,version,onProgress,onReceived}:{file?:File;version:string;onProgress:(percent:number)=>void;onReceived:()=>void}) {
   async function call(action:string,id?:string,body?:BodyInit,index?:number) {
     const query=new URLSearchParams({action,version,...(id?{id}:{}),...(index===undefined?{}:{index:String(index)})});
     let response;
@@ -30,7 +30,8 @@ export async function deliverForGeneration({file,version,onProgress,onReceived}:
   }
   const ticket=await call("start",undefined,"{}");
   if(ticket.complete)return;
-  if(typeof ticket.id!=="string"||ticket.chunkBytes!==524288||ticket.chunks!==Math.ceil(file.size/524288))throw Error("DOCUMENT_SOURCE_MISMATCH");
+  if(ticket.method==="score-search") {onReceived();await call("finish",ticket.id);return;}
+  if(!file||typeof ticket.id!=="string"||ticket.chunkBytes!==524288||ticket.chunks!==Math.ceil(file.size/524288))throw Error("DOCUMENT_SOURCE_MISMATCH");
   for(let index=0;index<ticket.chunks;index++) {
     await call("chunk",ticket.id,await encodeDocumentChunk(file.slice(index*ticket.chunkBytes,Math.min(file.size,(index+1)*ticket.chunkBytes))),index);
     onProgress(Math.round((index+1)*100/ticket.chunks));
