@@ -178,7 +178,7 @@ p + p { margin-top: 18px; }
 .filter-summary { min-height: 48px; display: flex; align-items: center; gap: 20px; font-size: 13px; color: var(--ink-soft); margin-bottom: 10px; }
 .filter-summary .text-button { font-size: 13px; flex-shrink: 0; }
 .concert-archive { margin-top: 44px; }
-.featured-concert { scroll-margin-top: 100px; }
+.concert-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 30px 24px; }
 .concert-player { display: grid; grid-template-columns: 1.65fr 1fr; gap: 28px; align-items: start; }
 .player-main { min-width: 0; }
 .video-shell { aspect-ratio: 16 / 9; position: relative; background: #162e4f; color: white; overflow: hidden; border-radius: 8px; scroll-margin-top: calc(var(--nav-height) + 20px); }
@@ -200,10 +200,8 @@ p + p { margin-top: 18px; }
 .player-meta .text-link { font-size: 14px; white-space: nowrap; }
 .selected-track-line { font-size: 15px; margin-top: 14px; }
 .selected-track-line strong { font-weight: 500; }
-.player-help { font-size: 13px; color: var(--ink-soft); margin-top: 7px; }
-.loaded-help { display: block; }
-.loaded-help a { text-decoration: underline; color: var(--blue-deep); }
-.media-note { font-size: 13px; margin-top: 12px; }
+.player-tools { margin-top: 8px; }
+.player-tools .text-button { font-size: 13px; }
 .track-list { min-width: 0; background: #e2ecf6; border-radius: 8px; padding: 20px 16px 16px; }
 .track-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .track-heading h2 { font-size: 31px; }
@@ -262,10 +260,6 @@ p + p { margin-top: 18px; }
 .concert-heading > p:last-child { max-width: 760px; color: var(--ink-soft); font-size: 16px; }
 .archive-reading { max-width: 850px; margin: auto; }
 .archive-reading .concert-cover { max-height: 420px; }
-.archive-note { padding: 25px; background: #e3ecdf; margin-top: 24px; border-radius: 6px; }
-.archive-note h2 { font-size: 25px; margin-bottom: 16px; }
-.archive-note p { font-size: 16px; }
-.archive-note .text-link { margin-top: 15px; }
 
 /* Shared photo viewer; the browser dialog provides focus containment and Escape. */
 .photo-open { overflow: hidden; }
@@ -384,6 +378,7 @@ details[open] summary span { transform: rotate(45deg); }
  .intro-grid { gap: 40px; }
  .daily-grid, .outing-row { gap: 30px; }
  .rail-item { flex-basis: calc((100% - 24px) / 2.25); }
+ .concert-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
  .discovery-note { display: none; }
  .department-grid { gap: 16px; }
  .paper-card { padding: 22px; }
@@ -493,9 +488,7 @@ details[open] summary span { transform: rotate(45deg); }
  .player-meta h2 { font-size: 24px; }
  .player-meta p { font-size: 13px; }
  .player-meta .text-link { font-size: 12px; }
- .player-help { font-size: 12px; margin-top: 8px; }
  .selected-track-line { font-size: 14px; margin-top: 12px; }
- .media-note { font-size: 12px; }
  .track-list { padding: 18px 12px 14px; }
  .track-heading { flex-wrap: nowrap; gap: 10px; }
  .track-heading h2 { font-size: 28px; }
@@ -516,6 +509,7 @@ details[open] summary span { transform: rotate(45deg); }
  .concert-archive .section-heading h2 { font-size: 29px; }
  .concert-archive .section-heading .text-link { font-size: 13px; }
  .rail-item { flex-basis: 85%; }
+ .concert-grid { grid-template-columns: 1fr; gap: 24px; }
  .performance-rail { gap: 18px; }
  .concert-cover { padding: 22px; }
  .cover-title { font-size: 40px; }
@@ -528,8 +522,6 @@ details[open] summary span { transform: rotate(45deg); }
  .concert-heading h1 { font-size: 41px; }
  .concert-heading { margin: 12px 0 24px; }
  .concert-heading > p:last-child { font-size: 15px; }
- .archive-note { padding: 20px; }
- .archive-note h2 { font-size: 23px; }
  .photo-viewer { width: calc(100% - 20px); max-height: calc(100dvh - 20px); padding: 12px; border-radius: 9px; }
  .viewer-image-area { height: 55dvh; }
  .viewer-bottom { gap: 12px; align-items: start; }

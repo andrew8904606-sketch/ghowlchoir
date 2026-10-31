@@ -13,14 +13,13 @@ const total=groups.reduce((n,g)=>n+g.tracks.length,0);
   <div class="player-main" id="player-main">
     <div class="video-shell" id="video-shell" tabindex="-1">
       <div class="player-frame"></div>
-      <button type="button" class="video-poster" aria-label={`加载演出影像：${first.title}`}><PerformanceCover item={item} eager/><span class="poster-action"><span class="play-symbol" aria-hidden="true">▶</span><span>点击加载演出影像</span></span></button>
+      <button type="button" class="video-poster" aria-label={`加载演出影像：${first.title}`}><PerformanceCover item={item} eager/><span class="poster-action"><span class="play-symbol" aria-hidden="true">▶</span><span>播放影像</span></span></button>
       <div class="player-loading" role="status" hidden><span>正在加载影像…</span></div>
       <div class="player-error" hidden><h3>影像暂时未能载入</h3><p>当前曲目已保留，可重试或前往B站观看。</p><div class="actions"><button type="button" class="button secondary player-retry">重试</button><a class="button secondary player-error-link" href={watchUrl(first)} target="_blank" rel="noopener noreferrer">在B站观看 ↗</a></div></div>
     </div>
     <div class="player-meta"><div><h2>{item.title}</h2><p>{dateLabel(item.date)} · {item.kind}</p></div><a class="text-link" id="bili-link" href={watchUrl(first)} target="_blank" rel="noopener noreferrer">在B站观看 ↗</a></div>
     <p class="selected-track-line">已选择：<strong id="playing-title">{first.title}</strong></p>
-    <p class="player-help">点击后加载B站官方播放器，不自动播放。<span class="loaded-help" hidden>播放器已载入；若无法观看，可<a href="#video-shell" class="player-retry-link">重新加载</a>或在B站打开。</span></p>
-    {item.mediaNote && <p class="quiet-note media-note">{item.mediaNote}</p>}
+    <div class="player-tools loaded-help" hidden><button type="button" class="text-button player-retry-link">重新加载</button></div>
   </div>
   <section class="track-list" aria-label="演出曲目单"><div class="track-heading"><h2 class="hand-title">选一段，慢慢听。</h2><p>{total} 段影像</p></div>
     <div class="track-scroll">{groups.map(group=><div class="track-group"><h3>{group.label}</h3>{group.tracks.map(t=>{const index=number++;return <button type="button" class="track" data-track-index={index} data-play={t.bvid} data-page={t.page??1} data-cid={t.cid} data-name={t.title} aria-pressed={t===first} aria-controls="video-shell"><span class="track-number">{String(index+1).padStart(2,'0')}</span><span class="track-copy"><b>{t.title}</b><small>{t.section.replaceAll('「','').replaceAll('」','')}</small></span><span class="track-state">{t===first?'已选择':'选择'}</span><span class="track-duration">{Math.floor(t.duration/60)}:{String(t.duration%60).padStart(2,'0')}</span></button>;})}</div>)}</div>

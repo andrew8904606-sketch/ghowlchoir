@@ -135,7 +135,6 @@ if (root) {
   selection.querySelector("a")!.addEventListener("click", () => {
     shell.focus({ preventScroll: true });
   });
-  document.addEventListener("concert-stop", stop);
   window.addEventListener("pagehide", stop);
   collapse();
 }

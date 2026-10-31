@@ -181,9 +181,7 @@ try {
     );
     assert.equal(await page.locator("iframe").count(), 0);
     assert(
-      await page
-        .getByRole("heading", { name: "这场演出的影像仍在整理" })
-        .isVisible(),
+      await page.getByRole("link", { name: "前往影像账号 ↗" }).isVisible(),
     );
   }
   checks.push(
@@ -310,7 +308,7 @@ try {
   );
   await input.press("Enter");
   assert.equal(await page.locator("[data-performance]:visible").count(), 1);
-  assert(await page.locator("#featured-concert").isHidden());
+  assert.equal(await page.locator("[data-concert-player]").count(), 0);
   assert.match(
     await page.locator("#result-count").innerText(),
     /人间共鸣.*1 场/,
@@ -327,7 +325,7 @@ try {
     .click();
   assert.equal(await page.locator("[data-performance]:visible").count(), 11);
   await page.locator("#year").selectOption("2025");
-  await page.locator("#archive").scrollIntoViewIfNeeded();
+  await page.locator("#performances").scrollIntoViewIfNeeded();
   const scrollY = await page.evaluate(() => window.scrollY);
   await page.locator("[data-performance]:visible a").first().click();
   await page.waitForURL(/\/performances\/star-journey-2026\//);
@@ -403,21 +401,32 @@ try {
   await page.locator(".loaded-help").waitFor();
   await page.clock.resume();
   await page.goto(base + "/performances/");
-  await page.getByRole("button", { name: /加载演出影像：/ }).click();
-  await page.locator(".loaded-help").waitFor();
-  await page.locator("#year").selectOption("2025");
-  assert.equal(
-    await page.locator("iframe").count(),
-    0,
-    "filtering must unload the hidden player",
-  );
-  checks.push(
-    "player loading and timeout/retry states retain selection; hiding the selected concert unloads its iframe",
-  );
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto(base + "/performances/");
+  assert.equal(await page.locator("iframe").count(), 0);
+  assert.equal(await page.locator("[data-concert-player]").count(), 0);
+  assert.equal(await page.locator(".performance-rail").count(), 0);
   if (await page.locator("#reset").isVisible())
     await page.locator("#reset").click();
+  assert.equal(await page.locator("[data-performance]:visible").count(), 11);
+  checks.push(
+    "concert index is a complete card grid without a player; detail routes retain timeout/retry behavior",
+  );
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto(base + "/performances/meet-you-2026/");
+  assert.equal(
+    await page.locator(".performance-rail .performance-card").count(),
+    10,
+  );
+  assert.equal(
+    await page
+      .locator('.performance-rail a[href="/performances/meet-you-2026/"]')
+      .count(),
+    0,
+  );
+  assert(
+    !/点击后加载B站官方播放器|不自动播放|未收录|录制不完整|影像仍在整理/.test(
+      await page.locator("main").innerText(),
+    ),
+  );
   const rail = page.locator(".performance-rail");
   await rail.focus();
   await page.keyboard.press("End");

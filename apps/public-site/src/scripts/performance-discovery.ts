@@ -2,9 +2,8 @@ const form = document.querySelector<HTMLFormElement>(".filters")!,
   input = document.querySelector<HTMLInputElement>("#search")!,
   year = document.querySelector<HTMLSelectElement>("#year")!,
   reset = document.querySelector<HTMLButtonElement>("#reset")!,
-  featured = document.querySelector<HTMLElement>("#featured-concert")!,
   results = document.querySelector<HTMLElement>("#performances")!;
-const key = "choir-performance-discovery-v1";
+const key = "choir-performance-discovery-v2";
 let query = "",
   saved: {
     query?: string;
@@ -38,16 +37,8 @@ function filter() {
   document.querySelector("#result-count")!.textContent =
     `${query ? `“${query}” · ` : ""}${year.value ? `${year.value}年` : "全部年份"} · 共 ${n} 场演出`;
   reset.hidden = !active;
-  featured.hidden = active;
   document.querySelector<HTMLElement>("#empty")!.hidden = n > 0;
   results.hidden = n === 0;
-  document.querySelector("#archive-title")!.textContent = active
-    ? "找到这些相遇。"
-    : "更多相遇，继续听。";
-  if (active) document.dispatchEvent(new Event("concert-stop"));
-  results
-    .querySelector<HTMLElement>(".performance-rail")!
-    .scrollTo({ left: 0, behavior: "instant" });
   const url = new URL(location.href);
   url.searchParams.delete("q");
   url.searchParams.delete("year");
