@@ -6,6 +6,7 @@ import { documentBudget, encryptedRecordBytes } from "./document-budget.mjs";
 import { generationActive, initialGeneration } from "./document-generation-state.mjs";
 import { AccessError, resourceAllowed } from "./policy.mjs";
 import { summaryBinding } from "./resource-summary.mjs";
+import { confirmedScoreSearch,scoreSearchHint as validateScoreHint } from "./score-search-input.mjs";
 const fail = (code,status=409) => {throw new AccessError(code,status);};
 export function createDocumentGeneration({store,repo,model,configured=true,clock=Date.now}) {
   const locks=new Map(), running=new Map();
@@ -28,7 +29,8 @@ export function createDocumentGeneration({store,repo,model,configured=true,clock
   }
   const makeRecord=(context,value)=>({version:context.version,resourceId:context.resourceId,sourceSha256:context.sha256,
     summary:value.summary,automaticKeywords:value.keywords.map(value=>({id:"auto-"+createHash("sha256").update(value.normalize("NFC")).digest("hex").slice(0,32),value})),
-    readingIssues:value.reading_issues,...(value.summarySource?{summarySource:value.summarySource,summaryReviewRequired:true}:{})});
+    readingIssues:value.reading_issues,...(value.summarySource?{summarySource:value.summarySource,summaryReviewRequired:true}:{}),
+    ...(value.scoreSearchResult?{scoreSearchResult:value.scoreSearchResult}:{})});
   async function fits(context,value,maxBytes) {
     const edit=await store.get("summary-edits/"+context.resourceId);
     const resource=await repo.get(context.resourceId);
@@ -57,10 +59,13 @@ export function createDocumentGeneration({store,repo,model,configured=true,clock
       signal:AbortSignal.timeout(Math.max(1,context.deadline-clock())),fits:value=>encryptedRecordBytes(makeRecord(context,value))+reservedBytes<=budget.maxBytes});
     await saveResult(context,value,budget.maxBytes);
   }});
-  async function startInternal(actor,{version,conversation},reauthorize) {
+  async function startInternal(actor,{version,conversation,retryScoreSearch=false,scoreSearch,scoreSearchHint},reauthorize) {
     if(conversation!==version)fail("DOCUMENT_GENERATION_SESSION",400);
     const {operation,resource}=await authorize(actor,version);
-    if(resource.generation?.state==="complete")return {complete:true};
+    if(typeof retryScoreSearch!=="boolean" || retryScoreSearch&&resource.category!=="score")fail("INVALID_INPUT",400);
+    const retryClues=retryScoreSearch?confirmedScoreSearch(scoreSearch):null;
+    const retryHint=retryScoreSearch?validateScoreHint(scoreSearchHint):"";
+    if(resource.generation?.state==="complete"&&!retryScoreSearch)return {complete:true};
     const eligibility=initialGeneration(resource.filename,resource.bytes,configured,resource.category);
     if(eligibility.state!=="waiting_file")fail(eligibility.code,400);
     if(resource.category!=="score"&&(!operation.sha256 || operation.sha256!==resource.sha256))fail("DOCUMENT_SOURCE_UNVERIFIED");
@@ -74,7 +79,7 @@ export function createDocumentGeneration({store,repo,model,configured=true,clock
     if(resource.category==="score") {
       const id=randomUUID(),ticket={id,method:"score-search"};
       await store.put("document-jobs/"+version,{id,version,resourceId:resource.id,actorId:actor.id,method:"score-search",state:"searching",
-        deadline:clock()+15*60*1000,ticket,updated:new Date(clock()).toISOString()});
+        deadline:clock()+15*60*1000,ticket,...(retryScoreSearch?{scoreSearch:retryClues,scoreSearchHint:retryHint}:{}),updated:new Date(clock()).toISOString()});
       return ticket;
     }
     const context={version,resourceId:resource.id,sha256:operation.sha256,reauthorize,deadline:clock()+15*60*1000};
@@ -98,8 +103,8 @@ export function createDocumentGeneration({store,repo,model,configured=true,clock
     async finish(actor,{version,id},reauthorize) {
       if(running.has(version)) {const owner=await store.get("document-jobs/"+version);if(owner?.actorId!==actor.id||owner?.id!==id)fail("NOT_FOUND",404);return running.get(version);}
       const {resource}=await authorize(actor,version);
-      if(resource.generation?.state==="complete")return resource.generation;
       const job=await store.get("document-jobs/"+version);
+      if(resource.generation?.state==="complete"&&(!job||job.method!=="score-search"))return resource.generation;
       if(!job || job.actorId!==actor.id || job.id!==id)fail("NOT_FOUND",404);
       if(job.method==="score-search") {
         if(running.has(version))return running.get(version);
@@ -107,8 +112,20 @@ export function createDocumentGeneration({store,repo,model,configured=true,clock
         const promise=(async()=>{
           try {
             if(job.deadline<=clock())fail("DOCUMENT_MODEL_TIMEOUT");
-            const maxBytes=32768;
-            const value=await generateScoreMetadata({filename:resource.filename,scoreSearch:resource.scoreSearch,model,signal:AbortSignal.timeout(Math.max(1,job.deadline-clock()))});
+            // A ceiling, not an allocation: store only actual lyrics and compact
+            // provenance, while leaving room for the existing manual summary.
+            const maxBytes=100*1024;
+            const value=await generateScoreMetadata({filename:resource.filename,scoreSearch:Object.hasOwn(job,"scoreSearch")?job.scoreSearch:resource.scoreSearch,model,
+              scoreSearchHint:job.scoreSearchHint,
+              signal:AbortSignal.timeout(Math.max(1,job.deadline-clock())),fits:value=>encryptedRecordBytes(makeRecord(context,value))+512<=maxBytes,
+              onProgress:phase=>write(context,"searching",{searchPhase:phase})});
+            // A repeat search that finds no lyric text must not erase a
+            // previously sourced lyric result. No temporary search state persists.
+            if(Object.hasOwn(job,"scoreSearch")&&["sources-only","needs-identity"].includes(value.scoreSearchResult.status)) {
+              const previous=await store.get("document-results/"+version);
+              if(previous?.resourceId===resource.id&&previous.sourceSha256===context.sha256&&["lyrics","partial"].includes(previous.scoreSearchResult?.status))
+                return {...resource.generation,retainedPrevious:true};
+            }
             await saveResult(context,value,maxBytes);
             return (await repo.get(resource.id))?.generation;
           } finally {running.delete(version);await store.delete("document-jobs/"+version).catch(()=>{});}

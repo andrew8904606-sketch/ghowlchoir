@@ -1,0 +1,12 @@
+---
+import type { PhotoData } from '../data/photos';
+interface Props { photo: PhotoData; group?: string; label?: string; class?: string; eager?: boolean; }
+const { photo, group = 'moments', label, class: className, eager = false } = Astro.props;
+---
+<figure class:list={['scrap-photo', className]}>
+  <a class="photo-trigger" href={`/assets/images/${photo.full || photo.src}`} data-photo data-photo-group={group} data-caption={photo.caption} aria-label={`查看照片：${photo.caption}`}>
+    <img src={`/assets/images/${photo.src}`} srcset={photo.responsive ? [640,1280,2560].map(w=>`/assets/images/${photo.responsive}-${w}.webp ${w}w`).join(', ') : undefined} sizes={photo.responsive ? '(max-width: 767px) 90vw, 50vw' : undefined} width={photo.width} height={photo.height} alt={photo.caption} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : undefined} />
+    <span class="photo-zoom" aria-hidden="true">↗</span>
+  </a>
+  <figcaption>{label || photo.caption}</figcaption>
+</figure>

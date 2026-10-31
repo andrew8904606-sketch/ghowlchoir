@@ -1,0 +1,14 @@
+---
+import type {Performance} from '../data/content';
+interface Props { item: Performance; eager?: boolean; }
+const {item, eager=false}=Astro.props;
+const theme = item.slug.startsWith('star-') ? 'stars' : item.slug.startsWith('cloud-') ? 'letter' : item.slug.includes('summer') ? 'sun' : item.slug.includes('snow') || item.slug.includes('winter') ? 'winter' : item.slug.includes('distance') ? 'journey' : 'echo';
+---
+<div class:list={['concert-cover', `cover-${theme}`]}>
+{item.image && !item.textCover ? <img src={`/assets/images/${item.image}`} width={item.image==='concert-group.jpg'?960:576} height={item.image==='concert-group.jpg'?640:384} alt={item.caption || `${item.title}演出资料照片`} loading={eager?'eager':'lazy'} fetchpriority={eager?'high':undefined} /> : <>
+  <svg class="cover-drawing" viewBox="0 0 600 360" aria-hidden="true" focusable="false">
+    {theme==='stars' ? <><path d="m50 80 110 55L270 55l75 100 185-80M110 275l155-65 120 60 145-60"/><path d="m35 320 80-55 70 35 100-45 110 50 80-30 90 50"/>{[[50,80],[160,135],[270,55],[345,155],[530,75],[110,275],[265,210],[385,270],[530,210]].map(([x,y])=><circle cx={x} cy={y} r="4"/>)}<path d="m420 37 50-20-35 35"/></> : theme==='letter' ? <><path d="m85 100 200-62 220 80-180 180-240-80Zm0 0 240 98 180-80M85 218l120-70M325 298l50-125"/><path d="M20 200c55-70 80 40 130-10M440 45c60-40 75 50 125 0"/></> : theme==='sun' ? <><circle cx="385" cy="150" r="100"/><circle cx="385" cy="150" r="64"/><circle cx="385" cy="150" r="22"/><path d="M0 280q150-100 300 0t300 0M0 305q150-100 300 0t300 0M80 35v80m-40-40h80"/></> : theme==='winter' ? <><path d="m400 345-15-300m7 90 90-60m-95 110-90-75m94 120 110-60m-105 120-110-70"/>{[[80,60],[180,200],[530,270],[280,40],[550,90]].map(([x,y])=><path d={`m${x-8} ${y}h16m-8-8v16`}/>)}<circle cx="100" cy="100" r="25"/></> : theme==='journey' ? <><path d="m0 320 130-175 70 80L380 50l220 270M0 345h600M155 360l160-110-45-40 110-95"/><circle cx="100" cy="85" r="36"/></> : <><circle cx="300" cy="180" r="140"/><ellipse cx="300" cy="180" rx="75" ry="140"/><path d="M160 180h280M182 110h236M182 250h236M10 310q100-80 200 0t200 0 200 0"/></>}
+  </svg>
+  <span class="cover-kicker">中大东团 · 演出记忆</span><strong class="cover-title">{item.title}</strong><span class="design-cover-label">设计封面</span>
+</>}
+</div>

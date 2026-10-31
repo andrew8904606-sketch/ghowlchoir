@@ -1,5 +1,6 @@
 ---
 import '../styles/site.css';
+import PhotoViewer from '../components/PhotoViewer.astro';
 import { site } from '../data/content';
 interface Props { title?:string; description?:string; }
 const {title, description=site.introduction} = Astro.props;
@@ -8,17 +9,20 @@ const links = [['/','首页'],['/about/','关于东团'],['/history/','东团历
 ---
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><meta name="description" content={description}/><meta name="theme-color" content="#5ba1f3"/><title>{title ? `${title} · 中大东团` : '中大东团 · 有爱，专业，传承'}</title><link rel="icon" href="/assets/images/icon.png"/></head>
 <body><a class="skip" href="#main">跳到正文</a>
-<header class="header"><div class="nav-wrap"><a class="brand" href="/" aria-label="中大东团首页"><img src="/assets/images/icon.png" width="44" height="44" alt=""/><span>中大东团<small>SYSU EAST CAMPUS CHOIR</small></span></a><button class="menu-button" aria-label="打开导航" aria-expanded="false" aria-controls="nav">☰</button><nav id="nav" aria-label="主导航">{links.map(([href,label])=><a href={href} aria-current={(href==='/'?current==='/':current.startsWith(href))?'page':undefined}>{label}</a>)}<a class="nav-work" href={site.workspace}>团内工作区 <span aria-hidden="true">↗</span></a></nav></div></header>
+<header class="header"><div class="nav-wrap"><a class="brand" href="/" aria-label="中大东团首页"><img src="/assets/images/icon.png" width="44" height="44" alt=""/><span>中大东团<small>中山大学合唱团（东校园）</small></span></a><button type="button" class="menu-button" aria-label="打开导航" aria-expanded="false" aria-controls="nav"><span aria-hidden="true"></span></button><nav id="nav" aria-label="主导航"><button type="button" class="mobile-nav-close" aria-label="关闭导航">关闭 ×</button>{links.map(([href,label])=><a href={href} aria-current={(href==='/'?current==='/':current.startsWith(href))?'page':undefined}>{label}</a>)}<a class="nav-work" href={site.workspace}>团内工作区 <span aria-hidden="true">↗</span></a></nav></div><button type="button" class="nav-backdrop" aria-label="关闭导航遮罩" aria-hidden="true" tabindex="-1" hidden></button></header>
 <main id="main"><slot/></main>
-<footer class="footer"><div class="container footer-top"><div><a class="footer-brand" href="/">中大东团<span>♪</span></a><p>把各自的声音，唱成共同的故事。</p><span class="eyebrow">有爱 · 专业 · 传承　SINCE 2004</span></div><div class="footer-links"><a href="/about/">认识东团</a><a href="/history/">翻阅团史</a><a href="/performances/">听见我们</a><a href="/contact/">联系与关注</a><a href={site.workspace}>团内工作区 ↗</a><a href="/privacy/">隐私说明</a></div></div><div class="container footer-bottom"><span>中山大学合唱团（东校园）</span><span>在东校园，相遇在歌声里。</span></div></footer>
+<footer class="footer"><div class="container footer-top"><div><a class="footer-brand" href="/">中大东团</a><p>把各自的声音，唱成共同的故事。</p><span class="eyebrow">有爱 · 专业 · 传承　SINCE 2004</span></div><div class="footer-links"><a href="/about/">认识东团</a><a href="/history/">翻阅团史</a><a href="/performances/">听见我们</a><a href="/contact/">联系与关注</a><a href={site.workspace}>团内工作区 ↗</a><a href="/privacy/">隐私说明</a></div></div><div class="container footer-bottom"><span>中山大学合唱团（东校园）</span><span>在东校园，相遇在歌声里。</span></div></footer>
+<PhotoViewer />
 <script>
- const toggle=document.querySelector<HTMLButtonElement>('.menu-button')!;
- const nav=document.querySelector<HTMLElement>('#nav')!;
- function close(){toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','打开导航');document.body.classList.remove('menu-open');}
- toggle.addEventListener('click',()=>{const open=toggle.getAttribute('aria-expanded')!=='true';toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',open?'关闭导航':'打开导航');document.body.classList.toggle('menu-open',open);if(open)nav.querySelector('a')?.focus();});
- document.addEventListener('keydown',(e)=>{if(toggle.getAttribute('aria-expanded')!=='true')return;if(e.key==='Escape'){close();toggle.focus();}if(e.key==='Tab'){const items=[toggle,...nav.querySelectorAll<HTMLAnchorElement>('a')];const first=items[0],last=items[items.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus();}}});
- nav.querySelectorAll('a').forEach(a=>a.addEventListener('click',close));
- matchMedia('(min-width: 1000px)').addEventListener('change',e=>{if(e.matches)close();});
+ const toggle=document.querySelector<HTMLButtonElement>('.menu-button')!, nav=document.querySelector<HTMLElement>('#nav')!, backdrop=document.querySelector<HTMLButtonElement>('.nav-backdrop')!;
+ const outside=[document.querySelector<HTMLElement>('#main')!,document.querySelector<HTMLElement>('.footer')!,document.querySelector<HTMLElement>('.brand')!,document.querySelector<HTMLElement>('.skip')!,toggle];
+ function close(focus=false){toggle.setAttribute('aria-expanded','false');toggle.setAttribute('aria-label','打开导航');document.body.classList.remove('menu-open');backdrop.hidden=true;nav.removeAttribute('role');nav.removeAttribute('aria-modal');outside.forEach(el=>el.inert=false);if(focus)toggle.focus();}
+ toggle.addEventListener('click',()=>{if(toggle.getAttribute('aria-expanded')==='true'){close(true);return;}toggle.setAttribute('aria-expanded','true');toggle.setAttribute('aria-label','关闭导航');document.body.classList.add('menu-open');nav.setAttribute('role','dialog');nav.setAttribute('aria-modal','true');backdrop.hidden=false;outside.forEach(el=>el.inert=true);nav.querySelector('a')?.focus();});
+ backdrop.addEventListener('click',()=>close(true));nav.querySelector('.mobile-nav-close')!.addEventListener('click',()=>close(true));
+ document.addEventListener('keydown',event=>{if(toggle.getAttribute('aria-expanded')!=='true')return;if(event.key==='Escape'){event.preventDefault();close(true);}if(event.key==='Tab'){const items=[nav.querySelector<HTMLButtonElement>('.mobile-nav-close')!,...nav.querySelectorAll<HTMLAnchorElement>('a')],first=items[0],last=items[items.length-1];if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}}});
+ nav.querySelectorAll('a').forEach(link=>link.addEventListener('click',()=>close()));
+ matchMedia('(min-width: 1000px)').addEventListener('change',event=>{if(event.matches)close();});
+ window.addEventListener('pagehide',()=>close());
  const legacy:Record<string,string>={'#about':'/about/','#voices':'/about/#structure','#interview':'/join/#faq','#join':'/join/'};
  if(location.pathname==='/'&&legacy[location.hash])location.replace(legacy[location.hash]);
 </script></body></html>

@@ -72,7 +72,7 @@ export default function UploadProcessingStatus({resourceId,version,generation,au
     <h4>文件处理状态</h4>
     <ol>
       <li><span>原件保存</span><strong>已完成</strong></li>
-      <li><span>{scoreSearch?"联网查找词曲与歌词":"内容解析"}</span><span>{scoreSearch?(complete?"已完成，需人工复核":job.state==="searching"?"进行中":"尚未完成"):parsed?"已完成":job.state==="parsing"?"进行中":job.state==="receiving"?`交付文件 ${progress}%`:job.state==="failed"?"未完成":"尚未启动"}</span></li>
+      <li><span>{scoreSearch?"联网查找词曲与歌词":"内容解析"}</span><span>{scoreSearch?(complete?({"needs-identity":"需补充作品线索","sources-only":"歌词正文待补充",partial:"部分歌词，需复核"} as Record<string,string>)[job.scoreOutcome||""]||"已找到来源，需复核":job.state==="searching"?"进行中":"尚未完成"):parsed?"已完成":job.state==="parsing"?"进行中":job.state==="receiving"?`交付文件 ${progress}%`:job.state==="failed"?"未完成":"尚未启动"}</span></li>
       <li><span>摘要与关键词</span><span>{complete?"已保存":job.state==="generating"?"生成中":job.state==="saving"?"保存中":job.state==="failed"?"失败":"尚未生成"}</span></li>
     </ol>
     <p role="status" aria-live="polite">{connectionFailed&&job.state==="waiting_file"?"自动整理未能启动，原件已保存。":generationMessage(job)}</p>

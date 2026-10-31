@@ -28,6 +28,7 @@ export const documentToolDefinitions = [
 export function createDocumentTools({ filename, data, maxReparses = 2, parsedDocument = null, copySource = true } = {}) {
   let source = copySource ? Uint8Array.from(data || []) : data, current = parsedDocument, disposed = false, reparses = 0;
   const reads = new Map();
+  const repairs = new Set();
   function check() { if (disposed) throw new DocumentTextError("DOCUMENT_TASK_CLOSED"); }
   async function initialize() { check(); if (!current) current = await extractDocumentText({ filename, data: source }); return current; }
   function tableRead(section) {
@@ -47,7 +48,8 @@ export function createDocumentTools({ filename, data, maxReparses = 2, parsedDoc
     return { format: current.format, parser: current.parser, mode: current.mode, contentType: current.contentType,
       totalPages: current.totalPages, textBytes: current.textBytes, quality: current.quality,
       sections: sectionDirectory(),
-      readRanges: [...reads.entries()].map(([section,ranges]) => ({ section, ranges })), reparses, maxReparses };
+      readRanges: [...reads.entries()].map(([section,ranges]) => ({ section, ranges })), reparses, maxReparses,
+      repairAttempts: [...repairs].map(key=>{const [mode,pages]=JSON.parse(key);return {mode,pages};}) };
   }
   return {
     get definitions() {
@@ -149,6 +151,9 @@ export function createDocumentTools({ filename, data, maxReparses = 2, parsedDoc
       }
       if (name === "reparse_document") {
         if (reparses >= maxReparses) throw new DocumentTextError("DOCUMENT_REPARSE_LIMIT");
+        const repairKey=JSON.stringify([args.mode,[...new Set(args.pages || [])].sort((a,b)=>a-b)]);
+        if(repairs.has(repairKey))throw new DocumentTextError("DOCUMENT_REPARSE_REDUNDANT");
+        repairs.add(repairKey);
         reparses++;
         const parsed = await extractDocumentText({ filename, data: source, mode: args.mode, pages: args.pages });
         // Targeted repair replaces only selected pages; untouched pages remain.
@@ -166,6 +171,6 @@ export function createDocumentTools({ filename, data, maxReparses = 2, parsedDoc
       }
       throw new DocumentTextError("DOCUMENT_TOOL_UNKNOWN");
     },
-    dispose() { source.fill(0); source = null; current = null; reads.clear(); disposed = true; },
+    dispose() { source.fill(0); source = null; current = null; reads.clear(); repairs.clear(); disposed = true; },
   };
 }

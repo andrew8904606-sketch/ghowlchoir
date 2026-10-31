@@ -9,7 +9,7 @@ import { createIdentity } from "../apps/workspace/lib/identity.mjs";
 import { createRepository } from "../apps/workspace/lib/repository.mjs";
 import { createCosFixture } from "./helpers/cos-fixture.mjs";
 import { largeTextPdf } from "./helpers/large-text-pdf.mjs";
-import { fixtureDocumentModel, fixtureScoreIdentity } from "./helpers/document-model.mjs";
+import { fixtureDocumentModel, fixtureScoreIdentity, fixtureScoreLyrics } from "./helpers/document-model.mjs";
 import { createDocumentGeneration } from "../apps/workspace/lib/document-generation.mjs";
 import { readMakersChunk } from "../apps/workspace/lib/makers-agent.mjs";
 const root = process.cwd(), base = "http://127.0.0.1:4184";
@@ -44,7 +44,7 @@ try {
   const generationService=createDocumentGeneration({store,repo,model:{model:protocolModel.model,async complete(input){
     if(generationModelFailure){generationModelFailure=false;throw Object.assign(new Error("controlled provider failure"),{code:"DOCUMENT_MODEL_RATE_LIMIT",status:503});}
     return protocolModel.complete(input);
-  },async search({messages}){scoreSearchRequests.push(messages);if(messages[0].content.includes('本轮只确认作品'))return fixtureScoreIdentity();return {message:{content:JSON.stringify({summary:"作词：待核对\n作曲：待核对\n歌词：联网测试歌词",keywords:["联网曲谱"],reading_issues:[]})}};}}});
+  },async search({messages}){scoreSearchRequests.push(messages);if(messages[0].content.includes('本轮只确认作品'))return fixtureScoreIdentity();return fixtureScoreLyrics();}}});
   await context.route(base+"/document-generation?**",async route=>{
     try {
       if(generationUnavailable){generationUnavailable=false;await route.fulfill({status:503,json:{code:"SERVICE_UNAVAILABLE",requestId:"12345678-1234-4234-8234-123456789abc"}});return;}
@@ -53,7 +53,7 @@ try {
       const token=/choir-session=([^;]+)/.exec(headers.cookie||"")?.[1];
       const actor=await identity.session(token),reauthorize=()=>identity.session(token);
       let result;
-      if(action==="start")result=await generationService.start(actor,{version,conversation:request.headers()["makers-conversation-id"]},reauthorize);
+      if(action==="start")result=await generationService.start(actor,{version,conversation:request.headers()["makers-conversation-id"],...JSON.parse(request.postData()||'{}')},reauthorize);
       else if(action==="chunk")result=await generationService.receive(actor,{version,id,index:Number(url.searchParams.get("index")),data:await readMakersChunk(new Request(request.url(),{method:"POST",headers,body:request.postDataBuffer()}))});
       else result=await generationService.finish(actor,{version,id},reauthorize);
       await route.fulfill({json:result});
@@ -265,13 +265,21 @@ try {
   await page.screenshot({path:'.qa/screenshots/score-original-name-mobile.png',fullPage:true});
 
   await page.getByRole('button',{name:'上传',exact:true}).click();
-  await page.getByText('摘要与关键词已生成并保存。',{exact:true}).waitFor();
+  await page.getByText('曲谱检索结果已保存，请核对歌词来源。',{exact:true}).waitFor();
   assert.deepEqual(generationActions,['start','finish']);page.off('request',watch);
   const score=(await repo.list()).find(item=>item.filename==='联网曲谱.png');assert.equal(score.category,'score');assert.equal(score.summaryReviewRequired,true);
   assert.equal(score.scoreSearch.originalTitle,'ほらね、');assert.equal(scoreSearchRequests.length,1);
   assert(JSON.stringify(scoreSearchRequests[0]).includes('ほらね、'));assert(JSON.stringify(scoreSearchRequests[0]).includes('松下耕'));
   await page.getByRole('link',{name:'查看这份资料',exact:true}).click();
   await page.getByText('需要人工复核：词曲作者与歌词来自联网搜索，未核对上传曲谱。',{exact:true}).waitFor();
+  await page.getByRole('link',{name:'原文歌词出处',exact:true}).waitFor();
+  await page.getByRole('button',{name:'补充线索并重新检索',exact:true}).click();
+  await page.getByLabel('重新检索曲名',{exact:true}).fill('ほらね、');
+  await page.getByRole('checkbox',{name:'这是曲谱上的原文曲名，直接检索歌词',exact:true}).check();
+  await page.getByRole('button',{name:'开始检索',exact:true}).click();
+  await page.getByText('检索结果已更新；如手动修改过摘要，手动内容已保留。',{exact:true}).waitFor();
+  assert.equal(scoreSearchRequests.length,2);
+  await page.screenshot({path:'.qa/screenshots/score-sources-mobile.png',fullPage:true});
   await page.getByRole('button',{name:'编辑摘要',exact:true}).click();
   await page.getByLabel('摘要内容',{exact:true}).fill('人工纠正的歌词\n保留原文换行');
   await page.setViewportSize({width:390,height:844});
@@ -281,6 +289,10 @@ try {
   await page.reload();assert.equal((await repo.get(score.id)).summary,'人工纠正的歌词\n保留原文换行');
   assert.equal((await repo.get(score.id)).summaryReviewRequired,true);
   assert.equal(await store.get('document-jobs/'+score.documentVersion),null);
+  await page.getByRole('button',{name:'补充线索并重新检索',exact:true}).click();
+  await page.getByRole('button',{name:'开始检索',exact:true}).click();
+  await page.getByText('检索结果已更新；如手动修改过摘要，手动内容已保留。',{exact:true}).waitFor();
+  assert.equal((await repo.get(score.id)).summary,'人工纠正的歌词\n保留原文换行');
   // Separate upload and summary queues: eight summaries run while the ninth original saves.
   let releaseBatch;batchGate=new Promise(resolve=>{releaseBatch=resolve;});
   await page.goto(base+'/admin/resources');

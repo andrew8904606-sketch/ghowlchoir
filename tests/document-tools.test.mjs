@@ -9,6 +9,19 @@ import { markdownRows } from "./helpers/markdown-rows.mjs";
 const require = createRequire(import.meta.url);
 const JSZip = createRequire(require.resolve("mammoth"))("jszip");
 
+test("repeated repair requests preserve coverage and do not spend another parse", async()=>{
+  const tools=createDocumentTools({filename:"test.pdf",data:pdfFixture(["FIRST","SECOND"])});
+  try {
+    await tools.initialize();
+    await tools.execute("reparse_document",{mode:"layout",pages:[2]});
+    await tools.execute("read_document",{section:"all",limit:12000});
+    await assert.rejects(tools.execute("reparse_document",{mode:"layout",pages:[2,2]}),{code:"DOCUMENT_REPARSE_REDUNDANT"});
+    const inspection=await tools.execute("inspect_document");
+    assert.equal(inspection.reparses,1);
+    assert(inspection.sections.every(s=>s.fullyRead));
+  } finally {tools.dispose();}
+});
+
 function pdfFixture(pages) {
   const objects = ["", "", "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"], kids = [];
   for (const text of pages) {

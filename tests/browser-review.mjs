@@ -45,14 +45,18 @@ try {
   }
   await page.goto("http://127.0.0.1:4173/performances/");
   await page.locator("#search").fill("夏日");
+  await page.getByRole("button", { name: "搜索", exact: true }).click();
   assert.equal(await page.locator("[data-performance]:visible").count(), 1);
   await page.locator("#search").fill("不存在的音乐会");
+  await page.getByRole("button", { name: "搜索", exact: true }).click();
   assert(await page.locator("#empty").isVisible());
   await page.locator("#reset").click();
   assert.equal(await page.locator("[data-performance]:visible").count(), 11);
   checks.push("performance filters and reset");
   await page.goto("http://127.0.0.1:4173/performances/meet-you-2026/");
-  assert.equal(await page.locator('iframe').count(), 1);
+  assert.equal(await page.locator('iframe').count(), 0);
+  await page.locator('.video-poster').click();
+  await page.locator('iframe').waitFor();
   assert.match(await page.locator('iframe').getAttribute('src'), /bvid=BV18T7K6CEV7/);
   assert.equal(await page.locator('.track[aria-pressed="true"]').count(),1);
   assert.equal(await page.locator('.track').count(),23);
@@ -62,6 +66,8 @@ try {
     const tracks=page.locator('.track');
     assert.equal(await tracks.count(),count);
     assert.equal(await tracks.first().getAttribute('aria-pressed'),'true');
+    await page.locator('.video-poster').click();
+    await page.locator('iframe').waitFor();
     assert.equal(await page.locator('#playing-title').textContent(),await tracks.first().locator('b').textContent());
     if(count>1){
       const target=tracks.nth(count-1);
@@ -84,7 +90,7 @@ try {
   assert.equal(await page.locator('[data-performance]:visible').count(),2);
   await page.locator('#year').focus();
   const focus=await page.locator('#year').evaluate(e=>({shadow:getComputedStyle(e).boxShadow,font:getComputedStyle(e).fontSize,height:e.getBoundingClientRect().height}));
-  assert.equal(focus.font,'18px');assert(focus.height>=58);assert(!focus.shadow.includes('7px'));
+  assert.equal(focus.font,'16px');assert(focus.height>=44);assert(!focus.shadow.includes('7px'));
   await page.screenshot({path:'.qa/screenshots/performances-filter.png',fullPage:true});
   checks.push('year filter, neutral focus style, text concert cover');
   await page.setViewportSize({ width: 390, height: 844 });

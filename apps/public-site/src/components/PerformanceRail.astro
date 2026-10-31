@@ -1,0 +1,13 @@
+---
+import PerformanceCard from './PerformanceCard.astro';
+import type {Performance} from '../data/content';
+interface Props {items:Performance[]; searchable?: boolean; label?: string;}
+const {items,searchable=false,label='更多演出'}=Astro.props;
+---
+<div class="concert-shelf" data-concert-shelf>
+  <div class="performance-rail" role="region" aria-label={`${label}，可左右浏览`} tabindex="0">
+    {items.map(item=><div class="rail-item" data-performance={searchable ? '' : undefined} data-title={searchable ? [item.title,item.kind,...(item.tracks||[]).map(t=>t.title),...(item.relatedTracks||[]).map(t=>t.title)].join(' ').toLocaleLowerCase() : undefined} data-year={searchable ? item.date.slice(0,4) : undefined}><PerformanceCard item={item}/></div>)}
+  </div>
+  <div class="rail-controls"><span>左右浏览，继续听。</span><div><button type="button" class="rail-prev" aria-label="查看前面的演出">←</button><button type="button" class="rail-next" aria-label="查看后面的演出">→</button></div></div>
+</div>
+<script src="../scripts/performance-rail.ts"></script>

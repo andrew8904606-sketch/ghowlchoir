@@ -9,6 +9,8 @@ export function initialGeneration(filename, bytes, configured, category) {
 export const generationActive = state => ["receiving", "parsing", "generating", "saving", "searching"].includes(state);
 export function generationMessage(job) {
   if(job?.state==="waiting_file"&&job.method==="score-search")return "原件已保存，准备联网查找词曲作者与歌词。";
+  if(job?.state==="searching"&&job.searchPhase)return ({"query-plan":"正在整理曲名与作者线索。",identity:"正在查证作品及原文曲名。","identity-retry":"正在换用原文名称或出版社资料查证作品。",lyrics:"正在检索原文歌词并核对网页正文。","lyrics-retry":"正在补查缺失段落和其他歌词来源。"})[job.searchPhase]||"正在查找曲谱资料。";
+  if(job?.state==="complete"&&job.scoreOutcome)return ({lyrics:"曲谱检索结果已保存，请核对歌词来源。",partial:"已保存部分歌词及来源，缺失内容可在资料页补充检索。","sources-only":"已保存作品资料，但尚未找到可核验的歌词正文。","needs-identity":"本轮检索已结束，请到资料页选择候选作品或补充线索。"})[job.scoreOutcome]||"曲谱检索结果已保存。";
   return ({ waiting_file: "原件已保存，等待交付解析内容。", receiving: "正在接收用于解析的文件，请保持页面打开。",
     searching:"正在联网查找词曲作者与歌词，结果需要人工复核。",
     parsing: "文件已交付后台，正在提取文字。", generating: "文字已提取，正在生成摘要与关键词。", saving: "正在保存生成结果。",
@@ -18,6 +20,10 @@ export function generationMessage(job) {
 }
 export function generationFailure(code) {
   return ({ DOCUMENT_MODEL_NOT_CONFIGURED: "请联系管理员配置百炼服务后重试。",
+    SCORE_SEARCH_AUTH:"搜索凭证不可用，请检查 Makers 中的 TAVILY_API_KEY；无需重新上传原件。",
+    SCORE_SEARCH_RATE_LIMIT:"网页搜索达到限额，请稍后重试或检查 Tavily 配额；无需重新上传。",
+    SCORE_SEARCH_TIMEOUT:"网页搜索超时，可稍后在资料页重新检索，无需重新上传原件。",
+    SCORE_SEARCH_UNAVAILABLE:"网页搜索暂不可用，原件已保留，请稍后重新检索。",
     DOCUMENT_CHANNEL_BUSY:"当前解析任务暂时较多，请稍后仅重试摘要；COS原件已保存，无需重新上传。",
     DOCUMENT_SEARCH_UNCONFIRMED:"未能确认联网搜索已执行，本次未保存曲谱简介，请稍后重试或手动填写。",
     SERVICE_UNAVAILABLE:"自动整理服务暂时不可用，原件已保存。请稍后重试。",

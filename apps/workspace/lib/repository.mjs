@@ -23,11 +23,12 @@ export function createRepository(s) {
         if (result && (!result.state || result.state === "complete") && typeof result.summary === "string" && Array.isArray(result.automaticKeywords) && result.resourceId === r.id && result.sourceSha256 === r.sha256) {
           r.summary = result.summary; r.automaticKeywords = result.automaticKeywords;
           if(result.summarySource){r.summarySource=result.summarySource;r.summaryReviewRequired=result.summaryReviewRequired===true;}
-          r.generation = { state:"complete", readingIssues:result.readingIssues };
+          if(result.scoreSearchResult)r.scoreSearchResult=result.scoreSearchResult;
+          r.generation = { state:"complete", readingIssues:result.readingIssues,...(result.scoreSearchResult?{scoreOutcome:result.scoreSearchResult.status}:{}) };
         } else {
           const job = await s.get("document-jobs/" + r.documentVersion);
           r.generation = job?.resourceId === r.id ? {state:generationActive(job.state) && job.deadline<Date.now()?"interrupted":job.state,
-            code:job.code,method:job.method,updated:job.updated,sections:job.sections,tables:job.tables,textBytes:job.textBytes} : {state:"waiting_file",...(r.category==="score"?{method:"score-search"}:{})};
+            code:job.code,method:job.method,updated:job.updated,sections:job.sections,tables:job.tables,textBytes:job.textBytes,searchPhase:job.searchPhase} : {state:"waiting_file",...(r.category==="score"?{method:"score-search"}:{})};
         }
       }
       delete r.generationInitial;

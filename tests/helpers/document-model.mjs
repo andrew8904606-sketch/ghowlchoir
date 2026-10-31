@@ -17,3 +17,8 @@ export function fixtureScoreIdentity(overrides={}) {
   const url='https://publisher.example.test/horane';
   return {message:{content:JSON.stringify({matched:true,original_title:'ほらね、',language:'日本語',composer:'まつしたこう',lyricist:'いとうけいし',evidence_urls:[url],issues:[],...overrides})},sources:[{url,title:'作品介绍'}]};
 }
+
+export function fixtureScoreLyrics(overrides={}) {
+  const url='https://publisher.example.test/horane-lyrics';
+  return {message:{content:JSON.stringify({composer:'松下耕',lyricist:'伊東恵司',lyrics_status:'found',lyric_blocks:[{text:'联网测试歌词',source_urls:[url]}],evidence_urls:[],issues:[],missing:'',...overrides})},sources:[{url,title:'原文歌词出处'}]};
+}

@@ -1,6 +1,10 @@
 ---
 import {dateLabel,type Performance} from '../data/content';
+import PerformanceCover from './PerformanceCover.astro';
 interface Props {item:Performance; index?:number;}
-const {item,index=0}=Astro.props;
+const {item}=Astro.props;
 ---
-<a class:list={['performance-card',`card-tone-${index%3}`]} href={`/performances/${item.slug}/`}><div class="card-art">{item.image && !item.textCover ? <img src={`/assets/images/${item.image}`} width="800" height="600" loading="lazy" alt={item.caption||item.title}/> : <div class="type-poster"><span class="eyebrow">SYSU EAST CAMPUS CHOIR</span><strong>{item.title}</strong><span class="poster-lines" aria-hidden="true">♪　♩</span><small>{item.kind} / {item.date.slice(0,4)}</small></div>}<span class="art-label">{item.tracks ? `${item.tracks.length} 段演出影像` : item.kind}</span></div><div class="card-info"><span class="eyebrow">{dateLabel(item.date)}</span><h3>{item.title}<span aria-hidden="true">↗</span></h3><p>{item.summary}</p></div></a>
+<a class="performance-card" href={`/performances/${item.slug}/`}>
+  <div class="card-art"><PerformanceCover item={item}/>{item.tracks && <span class="art-label">{item.tracks.length} 段影像</span>}</div>
+  <div class="card-info"><h3>{item.title}<span class="card-arrow" aria-hidden="true">↗</span></h3><p>{dateLabel(item.date)} · {item.kind}</p></div>
+</a>

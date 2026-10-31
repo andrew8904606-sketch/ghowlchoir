@@ -43,7 +43,7 @@ export function makersAgentContext(context) {
   return {request,env};
 }
 export function makersResources(env) {
-  const keys=["NODE_ENV","BETTER_AUTH_URL","CHOIR_STORAGE","CHOIR_LOCAL_DATA","BETTER_AUTH_SECRET","MAKERS_PROJECT_ID","MAKERS_API_TOKEN","PAGES_PROJECT_ID","PAGES_BLOB_DEPLOY_CREDENTIAL","MAKERS_STORE_NAME","DASHSCOPE_API_KEY","CHOIR_DOCUMENT_MODEL"];
+  const keys=["NODE_ENV","BETTER_AUTH_URL","CHOIR_STORAGE","CHOIR_LOCAL_DATA","BETTER_AUTH_SECRET","MAKERS_PROJECT_ID","MAKERS_API_TOKEN","PAGES_PROJECT_ID","PAGES_BLOB_DEPLOY_CREDENTIAL","MAKERS_STORE_NAME","DASHSCOPE_API_KEY","CHOIR_DOCUMENT_MODEL","TAVILY_API_KEY"];
   const key=createHash("sha256").update(JSON.stringify(keys.map(k=>env[k]||""))).digest("hex");
   if(!runtimes.has(key)) {
     let store;

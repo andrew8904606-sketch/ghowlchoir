@@ -1,6 +1,7 @@
 import { createDocumentTools } from "./document-tools.mjs";
 import { DOCUMENT_SUMMARY_SYSTEM_PROMPT } from "./document-summary-prompt.mjs";
 import { AccessError } from "./policy.mjs";
+import { documentAgentPlan, unresolvedReadingIssues } from "./document-agent-plan.mjs";
 const fail = code => { throw new AccessError(code, 503); };
 function parseResult(content) {
   let value;
@@ -30,12 +31,18 @@ export async function generateDocumentMetadata({filename,source,document,model,b
   try {
     const initial=await tools.initialize();
     if(!initial.quality.usable)fail("DOCUMENT_NO_READABLE_TEXT");
+    // Replace this working-memory message in place instead of appending a full
+    // inspection every round. Original text stays solely in tool observations.
+    const memory={role:"system",content:""};messages.splice(1,0,memory);
     for(let round=0;round<maxRounds;round++) {
       signal?.throwIfAborted();
       if(JSON.stringify(messages).length>240000 || promptTokens>240000)fail("DOCUMENT_CONTEXT_LIMIT");
       const current=await tools.execute("inspect_document"),allRead=current.sections.every(s=>!s.characters||s.fullyRead);
+      const plan=documentAgentPlan(current);
+      memory.content="程序维护的任务计划与工作记忆："+JSON.stringify(plan);
       const available=tools.definitions.filter(tool=>{
         const name=tool.function.name;
+        if(name==="reparse_document" && !plan.repairAvailable)return false;
         if(allRead)return name==="reparse_document";
         return name!=="inspect_document"||!inspected;
       });
@@ -51,7 +58,14 @@ export async function generateDocumentMetadata({filename,source,document,model,b
           let observation;
           try {
             if(!available.some(t=>t.function.name===action.function.name))observation={error:"DOCUMENT_TOOL_UNAVAILABLE",message:"已完成的读取无需重复。请选择仍可用的修补工具，或依据已读内容输出最终JSON。"};
-            else {observation=await tools.execute(action.function.name,toolArguments(action.function.arguments));if(action.function.name==="inspect_document")inspected=true;}
+            else {
+              const args=toolArguments(action.function.arguments);
+              // The initial extraction already used this full-document mode.
+              if(action.function.name==="reparse_document" && (args.mode===initial.mode || args.mode==="structure")) {
+                observation={error:"DOCUMENT_REPARSE_REDUNDANT",message:"相同模式不会修复缺失。仅疑似PDF阅读顺序错误时尝试其他模式；无法恢复的内容写入reading_issues。"};
+              } else observation=await tools.execute(action.function.name,args);
+              if(action.function.name==="inspect_document")inspected=true;
+            }
           }
           catch(error) {observation={error:/^DOCUMENT_[A-Z_]+$/.test(error.code)?error.code:"DOCUMENT_TOOL_INPUT_INVALID"};}
           messages.push({role:"tool",tool_call_id:action.id,content:JSON.stringify(observation)});
@@ -60,6 +74,7 @@ export async function generateDocumentMetadata({filename,source,document,model,b
       }
       const inspection=await tools.execute("inspect_document"), unread=inspection.sections.filter(s=>s.characters>0&&!s.fullyRead);
       const value=parseResult(message.content);
+      if(value)value.reading_issues=[...new Set([...unresolvedReadingIssues(inspection),...value.reading_issues])].slice(0,16);
       const issue=unread.length?"DOCUMENT_READ_INCOMPLETE":!value?"DOCUMENT_MODEL_INVALID_OUTPUT":!fits(value)?"DOCUMENT_OUTPUT_BUDGET":null;
       if(issue) {
         if(++corrections>2)fail(issue);

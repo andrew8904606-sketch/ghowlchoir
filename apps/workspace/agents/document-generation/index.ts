@@ -22,8 +22,9 @@ export async function onRequest(context:unknown) {
     const headers={"Cache-Control":"private, no-store"};
     const reauthorize=()=>requireMakersOfficer(request,env);
     if(action==="start") {
-      rateLimit(`generation:${actor.id}`,120);await smallJson(request);
-      return Response.json(await generation(env).start(actor,{version,conversation:version},reauthorize),{headers});
+      rateLimit(`generation:${actor.id}`,120);const input=await smallJson(request);
+      if(input.retryScoreSearch)rateLimit(`score-retry:${actor.id}`,10);
+      return Response.json(await generation(env).start(actor,{version,conversation:version,retryScoreSearch:input.retryScoreSearch,scoreSearch:input.scoreSearch,scoreSearchHint:input.scoreSearchHint},reauthorize),{headers});
     }
     const id=url.searchParams.get("id")||"";
     if(!/^[a-f0-9-]{36}$/.test(id))throw new AccessError("INVALID_INPUT",400);

@@ -1,4 +1,8 @@
 const notices = {
+  SCORE_SEARCH_AUTH:["搜索服务需要配置","请检查 Makers 中的 TAVILY_API_KEY。原件和已有摘要已保留。"],
+  SCORE_SEARCH_RATE_LIMIT:["搜索服务暂时达到限额","请稍后重新检索。正式批量使用请在 Makers 配置 TAVILY_API_KEY，避免免密钥试用限额。"],
+  SCORE_SEARCH_TIMEOUT:["网页搜索超时","原件和已有摘要已保留，可补充原文曲名及作者后重试。"],
+  SCORE_SEARCH_UNAVAILABLE:["网页搜索暂不可用","请稍后重新检索；不需要重新上传原件。"],
   BATCH_NETWORK_UNCONFIRMED:["上传结果待确认","连接中断。已取得上传编号时，重试只核对保存，不会再次传送原件到COS。"],
   FILENAME_EXISTS:["已有同名文件","批量上传不会自动覆盖，请修改名称后重试，或使用单文件上传确认覆盖。"],
   DOCUMENT_CHANNEL_BUSY:["解析任务暂时较多","请稍后仅重试摘要；已保存的COS原件无需重新上传。"],

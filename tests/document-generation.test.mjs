@@ -12,7 +12,7 @@ import {extractDocumentText} from "../apps/workspace/lib/document-text.mjs";
 import {documentBudget,encryptedRecordBytes} from "../apps/workspace/lib/document-budget.mjs";
 import {generateScoreMetadata} from "../apps/workspace/lib/score-generator.mjs";
 import {createDocumentModel} from "../apps/workspace/lib/document-model.mjs";
-import {fixtureDocumentModel,fixtureScoreIdentity} from "./helpers/document-model.mjs";
+import {fixtureDocumentModel,fixtureScoreIdentity,fixtureScoreLyrics} from "./helpers/document-model.mjs";
 const actor={id:"actor-a",mode:"live",active:true,isOfficer:true,department:"all",validUntil:"2099-01-01"};
 async function setup(model=fixtureDocumentModel()) {
   const entries=new Map(),store={get:async k=>structuredClone(entries.get(k)||null),put:async(k,v)=>{entries.set(k,structuredClone(v));},delete:async k=>{entries.delete(k);},list:async prefix=>[...entries.keys()].filter(k=>k.startsWith(prefix+"/"))};
@@ -94,16 +94,14 @@ test("canonical numeric arguments work and exhausted reading/repair tools force 
   let round=0;
   const source=new TextEncoder().encode("有少量文字的文件"),document=await extractDocumentText({filename:"test.txt",data:source});
   const script=[["inspect_document",{}],["read_document",{section:"all",limit:"12000"}],
-    ["reparse_document",{mode:"default"}],["read_document",{section:"all",limit:"12000"}],
-    ["reparse_document",{mode:"default"}],["read_document",{section:"all",limit:"12000"}]];
+  ];
   const model={async complete({tools}) {
-    if(round===2)assert.deepEqual(tools.map(t=>t.function.name),["reparse_document"]);
-    if(round===6){assert.deepEqual(tools,[]);return {message:{content:JSON.stringify({summary:"少量文字",keywords:["文字"],reading_issues:[]})},usage:{}};}
+    if(round===2){assert.deepEqual(tools,[]);return {message:{content:JSON.stringify({summary:"少量文字",keywords:["文字"],reading_issues:[]})},usage:{}};}
     const [name,args]=script[round++];
     return {message:{tool_calls:[{id:"step_"+round,type:"function",function:{name,arguments:JSON.stringify(args)}}]},usage:{}};
   }};
   const result=await generateDocumentMetadata({filename:"test.txt",source,document,model,budget:documentBudget(100)});
-  assert.equal(result.usage.reparses,2);assert.equal(result.usage.rounds,7);
+  assert.equal(result.usage.reparses,0);assert.equal(result.usage.rounds,3);
   let payload;
   const provider=createDocumentModel({env:{DASHSCOPE_API_KEY:"test"},fetchImpl:async(_,options)=>{
     payload=JSON.parse(options.body);return Response.json({choices:[{message:{content:"{}"},finish_reason:"stop"}]});
@@ -114,10 +112,10 @@ test("canonical numeric arguments work and exhausted reading/repair tools force 
 test("score search never reads source, stores a mandatory review flag and cleans jobs",async()=>{
   let searches=0;
   const f=await setup({async search({messages}){
-    searches++;assert.match(messages[1].content,/你看/);assert(!JSON.stringify(messages).includes('CHANNEL-731'));
-    if(searches===1)return fixtureScoreIdentity();
+    searches++;assert(!JSON.stringify(messages).includes('CHANNEL-731'));
+    if(searches===1){assert.match(messages[1].content,/你看/);return fixtureScoreIdentity();}
     assert.match(messages[1].content,/ほらね、/);assert.match(messages[1].content,/まつしたこう/);
-    return {message:{content:JSON.stringify({summary:"作词：待核对\n作曲：待核对\n歌词：待核对",keywords:["你看"],reading_issues:[]})}};
+    return fixtureScoreLyrics();
   },async complete(){assert.fail('score must not use the text workflow');}});
   await f.store.put('resources/'+f.id,{...f.resource,filename:'你看.pdf',category:'score',sha256:null,bytes:1000000000});
   const ticket=await f.service.start(actor,{version:f.version,conversation:f.version},async()=>actor);
@@ -136,6 +134,33 @@ test("late score search cannot publish onto a replaced file",async()=>{
   await f.repo.replace(f.id,f.resource.storageKey,{documentVersion:randomUUID(),storageKey:'archives/new.pdf',summary:''});
   proceed();await assert.rejects(pending,{code:'FILE_CHANGED'});assert.equal(await f.store.get('document-results/'+f.version),null);
 });
+test("score re-search preserves sourced lyrics on weaker results, manual edits on success, and prior result on failure",async()=>{
+  let mode='found';
+  const f=await setup({async search(){
+    if(mode==='error')throw Object.assign(new Error('auth'),{code:'SCORE_SEARCH_AUTH'});
+    return mode==='found'?fixtureScoreLyrics():fixtureScoreLyrics({lyrics_status:'missing',lyric_blocks:[],missing:'未找到正文'});
+  }});
+  await f.store.put('resources/'+f.id,{...f.resource,category:'score',scoreSearch:{originalTitle:'ほらね、',authorHint:'松下耕',confirmed:true}});
+  let ticket=await f.service.start(actor,{version:f.version,conversation:f.version},async()=>actor);
+  await f.service.finish(actor,{version:f.version,id:ticket.id},async()=>actor);
+  const previous=await f.store.get('document-results/'+f.version);
+  mode='missing';
+  const retry={version:f.version,conversation:f.version,retryScoreSearch:true,scoreSearch:{originalTitle:'ほらね、',authorHint:'',confirmed:true}};
+  ticket=await f.service.start(actor,retry,async()=>actor);
+  const repeated=await f.service.start(actor,retry,async()=>actor);assert.equal(repeated.id,ticket.id);
+  await assert.rejects(f.service.finish({...actor,id:'other'},{version:f.version,id:ticket.id},async()=>actor),{code:'NOT_FOUND'});
+  const outcome=await f.service.finish(actor,{version:f.version,id:ticket.id},async()=>actor);
+  assert.equal(outcome.retainedPrevious,true);assert.deepEqual(await f.store.get('document-results/'+f.version),previous);
+  mode='error';ticket=await f.service.start(actor,retry,async()=>actor);
+  await assert.rejects(f.service.finish(actor,{version:f.version,id:ticket.id},async()=>actor),{code:'SCORE_SEARCH_AUTH'});
+  assert.deepEqual(await f.store.get('document-results/'+f.version),previous);
+  const row=await f.repo.get(f.id);await f.repo.editSummary(f.id,{summary:'人工修正',revision:row.summaryRevision});
+  mode='found';ticket=await f.service.start(actor,retry,async()=>actor);
+  await f.service.finish(actor,{version:f.version,id:ticket.id},async()=>actor);
+  assert.equal((await f.repo.get(f.id)).summary,'人工修正');
+  assert.equal(await f.store.get('document-jobs/'+f.version),null);
+  assert.equal(Object.hasOwn(await f.store.get('document-results/'+f.version),'usage'),false);
+});
 test("native score search requires actual search evidence and rejects truncated output",async()=>{
   let request;
   const model=createDocumentModel({env:{DASHSCOPE_API_KEY:'private-test-key'},fetchImpl:async(url,options)=>{
@@ -150,10 +175,10 @@ test("native score search requires actual search evidence and rejects truncated 
   }
 });
 
-test('unconfirmed title mapping stops before lyric search, including invented evidence URLs',async()=>{
+test('unconfirmed title mapping gets a bounded recovery attempt but invented evidence never becomes lyrics',async()=>{
   for(const result of [fixtureScoreIdentity({matched:false}),fixtureScoreIdentity({evidence_urls:['https://invented.example.test']})]) {
     let calls=0;const value=await generateScoreMetadata({filename:'南风.pdf',model:{async search(){calls++;return result;}}});
-    assert.equal(calls,1);assert.match(value.summary,/未能确认原文曲名/);assert.equal(value.summaryReviewRequired,true);assert.deepEqual(value.keywords,[]);
+    assert.equal(calls,2);assert.equal(value.scoreSearchResult.status,'needs-identity');assert.equal(value.summaryReviewRequired,true);assert.deepEqual(value.keywords,[]);
   }
 });
 
@@ -168,7 +193,7 @@ test('a manually confirmed original title skips identification and performs only
   const value=await generateScoreMetadata({filename:'你看.pdf',scoreSearch:{originalTitle:'ほらね、',authorHint:'松下耕',confirmed:true},model:{async search({messages}){
     calls++;assert.match(messages[1].content,/ほらね、/);assert.match(messages[1].content,/松下耕/);
     assert.match(messages[1].content,/用户已在上传时核对/);assert(!messages[1].content.includes('你看.pdf'));assert(!messages[0].content.includes('本轮只确认作品'));
-    return {message:{content:JSON.stringify({summary:'歌词待核对',keywords:[],reading_issues:[]})}};
+    return fixtureScoreLyrics();
   }}});
   assert.equal(calls,1);assert.equal(value.summaryReviewRequired,true);assert(value.keywords.includes('ほらね、'));
   assert.match(value.summary,/ほらね、/);

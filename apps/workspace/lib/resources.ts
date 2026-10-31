@@ -9,6 +9,12 @@ export type Resource = {
   summaryRevision?: string;
   summarySource?: string;
   summaryReviewRequired?: boolean;
+  scoreSearchResult?: {
+    status:"lyrics"|"partial"|"sources-only"|"needs-identity";
+    work:{title:string;language:string;composer:string;lyricist:string}|null;
+    candidates:{title:string;composer:string;lyricist:string;urls:string[]}[];
+    sources:{url:string;title:string;kind:"identity"|"lyrics"|"candidate"}[];
+  };
   scoreSearch?: {originalTitle:string;authorHint:string;confirmed:true}|null;
   category: "archive" | "score" | "handbook";
   department: string;
@@ -31,7 +37,7 @@ export type Resource = {
   uploadState?: string;
   source?: string;
   documentVersion?: string;
-  generation?: { state:string; method?:string; code?:string; updated?:string; completedAt?:string; sections?:number; tables?:number; textBytes?:number; readingIssues?:string[] };
+  generation?: { state:string; method?:string; code?:string; updated?:string; completedAt?:string; sections?:number; tables?:number; textBytes?:number; readingIssues?:string[];searchPhase?:string;scoreOutcome?:string };
   transferBlocked?: boolean;
   sourceMissing?: boolean;
   keywords?: string[];

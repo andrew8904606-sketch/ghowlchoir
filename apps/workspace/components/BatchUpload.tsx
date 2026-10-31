@@ -75,7 +75,7 @@ export default function BatchUpload({files,onClose}:{files:File[];onClose:()=>vo
         if(generationActive(item.generation?.state)){update(row.id,{phase:"uncertain",message:"后台可能仍在处理，先核对结果再继续，避免重复调用。"});stop("有任务的后台状态待确认，已暂停派发新任务。");continue;}
         update(row.id,{phase:"failed",message:errorText(error)});
       }catch{update(row.id,{phase:"uncertain",message:"原件已保存，暂时无法确认后台结果。"});stop("有任务的后台状态待确认，已暂停派发新任务。");}
-      if(["DOCUMENT_MODEL_RATE_LIMIT","RATE_LIMIT","DOCUMENT_CHANNEL_BUSY","SERVICE_UNAVAILABLE","DOCUMENT_MODEL_UNAVAILABLE","DOCUMENT_MODEL_AUTH"].includes((error as Error).message))stop("模型或解析服务暂不可用，已暂停后续任务。请核对后继续，不要重复上传原件。");
+      if(["DOCUMENT_MODEL_RATE_LIMIT","RATE_LIMIT","DOCUMENT_CHANNEL_BUSY","SERVICE_UNAVAILABLE","DOCUMENT_MODEL_UNAVAILABLE","DOCUMENT_MODEL_AUTH","SCORE_SEARCH_RATE_LIMIT","SCORE_SEARCH_AUTH","SCORE_SEARCH_UNAVAILABLE"].includes((error as Error).message))stop("模型、搜索或解析服务暂不可用，已暂停后续任务。请核对后继续，不要重复上传原件。");
     }finally{sourceInFlight.current-=weight;wake();}
   }}
   async function run(){

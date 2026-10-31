@@ -76,8 +76,11 @@ try {
     assert.equal(response.status(), 200);
     assert.equal(await page.locator("h1").count(), 1);
     assert(await page.locator("body").evaluate(el => getComputedStyle(el).fontFamily !== '"Times New Roman"'));
-    assert(await page.locator("img").evaluateAll(images => images.every(i => !i.complete || i.naturalWidth > 0)));
+    assert(await page.locator("img[src]").evaluateAll(images => images.every(i => !i.complete || i.naturalWidth > 0)));
   }
+  assert.equal(await page.locator("iframe").count(), 0);
+  await page.locator(".video-poster").click();
+  await page.locator("iframe").waitFor();
   assert.equal(await page.locator("iframe").count(), 1);
   assert.deepEqual(errors, []);
   console.log("PASS: one production server serves both domains, root redirect, public assets and Bilibili page, private login and API authorization, no review mode, no private file exposure.");

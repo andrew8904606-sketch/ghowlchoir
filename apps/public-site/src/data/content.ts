@@ -35,6 +35,8 @@ export const performances: Performance[] = [
     title: "想要遇见你",
     date: "2026-06-13",
     kind: "毕业音乐会",
+    image: "concert-group.jpg",
+    caption: "2026年毕业音乐会「想要遇见你」演出合影",
     summary:
       "把共鸣、远行和道别都唱进这个夏天。2026年毕业音乐会的23段影像，留下我们相遇的声音。",
     tracks,

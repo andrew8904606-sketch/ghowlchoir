@@ -351,7 +351,7 @@ export default function ResourceAdmin({
             </div>
             {file && (
               <p className="muted naming-hint">
-                {category==="score"?(originalTitle.trim()?(titleConfirmed?"将按已确认的原文曲名搜索。歌词及词曲作者仍需要人工复核。":"请核对原文曲名并勾选确认。"):"未填写原文曲名时，将先尝试根据文件名确认作品；无法对应时保留待核对提示。人工填写原名可跳过这一步。"):"曲谱和配套音频请使用曲目完整名称。"}
+                {category==="score"?(originalTitle.trim()?(titleConfirmed?"将按已确认的原文曲名检索网页正文并核对歌词来源。":"请核对原文曲名并勾选确认。"):"将根据文件名查证作品，再按原名查找歌词。资料页可查看来源、选择候选或补充作者重新检索，无需重复上传。"):"曲谱和配套音频请使用曲目完整名称。"}
               </p>
             )}
             {conflict && (

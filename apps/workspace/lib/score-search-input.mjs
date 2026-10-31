@@ -1,4 +1,9 @@
 import { AccessError } from "./policy.mjs";
+export function scoreSearchHint(value) {
+  if(value===undefined||value===null)return "";
+  if(typeof value!=="string"||value.length>600||/[\x00-\x1f\x7f]/.test(value))throw new AccessError("INVALID_SCORE_SEARCH",400);
+  return value.normalize("NFC").trim();
+}
 export function confirmedScoreSearch(value,category="score") {
   if(value===undefined||value===null)return null;
   if(category!=="score"||typeof value!=="object"||Array.isArray(value)||value.confirmed!==true||
