@@ -7,6 +7,8 @@ import Link from "next/link";
 import UploadProcessingStatus from "./UploadProcessingStatus";
 import { uploadContentHash } from "../lib/document-generation-client";
 import Icon from "./Icon";
+import BatchUpload from "./BatchUpload";
+import { BATCH_MAX_FILES } from "../lib/batch-upload.mjs";
 
 export default function ResourceAdmin({
   showChannelProbe = false,
@@ -35,6 +37,7 @@ export default function ResourceAdmin({
   const [category,setCategory]=useState<"archive"|"score">("archive");
   const [originalTitle,setOriginalTitle]=useState(""),[authorHint,setAuthorHint]=useState(""),[titleConfirmed,setTitleConfirmed]=useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [batchFiles,setBatchFiles]=useState<File[]>([]);
   const busy = phase !== "ready" && phase !== "done";
   const ext = file?.name.match(/\.[^.]+$/)?.[0] || "";
   const filename = name + ext;
@@ -219,6 +222,12 @@ export default function ResourceAdmin({
     setCleanupPending(false);
     setProgress(0);
   }
+  function chooseFiles(selection:FileList|null){
+    if(!selection?.length)return;
+    if(selection.length>BATCH_MAX_FILES){setError(`一次最多选择 ${BATCH_MAX_FILES} 份文件，请分批选择；尚未开始上传。`);return;}
+    if(selection.length>1){choose(null);setBatchFiles(Array.from(selection));}else choose(selection[0]);
+  }
+  if(batchFiles.length)return <BatchUpload files={batchFiles} onClose={()=>{setBatchFiles([]);reset();}}/>;
   return (
     <>
       <a className="back-link" href="/library">
@@ -253,11 +262,7 @@ export default function ResourceAdmin({
                 event.preventDefault();
                 setDragging(false);
                 if (!busy && event.dataTransfer.files.length) {
-                  if (event.dataTransfer.files.length > 1) {
-                    setError("请每次选择一个文件上传。");
-                    return;
-                  }
-                  choose(event.dataTransfer.files[0]);
+                  chooseFiles(event.dataTransfer.files);
                 }
               }}
             >
@@ -290,17 +295,18 @@ export default function ResourceAdmin({
                   <>
                     <Icon name="upload" />
                     <strong>选择文件，或拖放到此处</strong>
-                    <span>曲谱、文档、图片及音频</span>
+                    <span>曲谱、文档、图片及音频 · 支持多选</span>
                   </>
                 )}
                 {file && <span>{busy ? "文件已选定" : "更换文件"}</span>}
                 <input
                   ref={fileInput}
                   type="file"
+                  multiple
                   aria-label="选择文件"
                   disabled={busy}
                   accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.mscz,.mscx,.mp3,.m4a,.mid,.midi,.wav,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.md,.csv,.zip"
-                  onChange={(event) => choose(event.target.files?.[0] || null)}
+                  onChange={(event) => chooseFiles(event.target.files)}
                 />
               </label>
             </div>

@@ -1,16 +1,36 @@
 import { AccessError } from "./policy.mjs";
 const fail = code => { throw new AccessError(code, 503); };
+function rateWait(ms,signal) {
+  return new Promise((resolve,reject)=>{
+    signal?.throwIfAborted();
+    const abort=()=>{clearTimeout(timer);reject(signal.reason);};
+    const timer=setTimeout(()=>{signal?.removeEventListener("abort",abort);resolve();},ms);
+    signal?.addEventListener("abort",abort,{once:true});
+  });
+}
 export function documentModelSettings(env = process.env) {
   return { key: env.DASHSCOPE_API_KEY, model: env.CHOIR_DOCUMENT_MODEL || "qwen3.5-flash" };
 }
-export function createDocumentModel({ env = process.env, fetchImpl = fetch } = {}) {
+export function createDocumentModel({ env = process.env, fetchImpl = fetch, wait=rateWait } = {}) {
   const { key, model } = documentModelSettings(env);
+  async function request(url,options) {
+    for(let attempt=0;;attempt++) {
+      const response=await fetchImpl(url,options);
+      if(response.status!==429||attempt>=2)return response;
+      const header=response.headers.get("retry-after"),seconds=header===null?0:Number(header);
+      const retryAfter=Number.isFinite(seconds)?Math.max(0,seconds*1000):Math.max(0,Date.parse(header||"")-Date.now())||0;
+      // Long provider cooldowns return to the batch queue instead of tying up a task.
+      if(retryAfter>60000)return response;
+      await response.body?.cancel();
+      await wait(Math.max(retryAfter,attempt===0?2000:8000)+Math.floor(Math.random()*500),options.signal);
+    }
+  }
   return { model, async search({messages, maxTokens, signal}) {
     if (!key) fail("DOCUMENT_MODEL_NOT_CONFIGURED");
     const requestSignal=AbortSignal.any([signal,AbortSignal.timeout(90000)].filter(Boolean));
     let response;
     try {
-      response=await fetchImpl("https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation", {
+      response=await request("https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation", {
         method:"POST",redirect:"error",signal:requestSignal,
         headers:{"Content-Type":"application/json",Authorization:`Bearer ${key}`,"X-DashScope-SSE":"enable"},
         body:JSON.stringify({model,input:{messages:messages.map(m=>({role:m.role,content:[{text:m.content}]}))},parameters:{max_tokens:maxTokens,
@@ -50,7 +70,7 @@ export function createDocumentModel({ env = process.env, fetchImpl = fetch } = {
     if (!key) fail("DOCUMENT_MODEL_NOT_CONFIGURED");
     let response;
     try {
-      response = await fetchImpl("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", {
+      response = await request("https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", {
         method:"POST", redirect:"error", signal:AbortSignal.any([signal, AbortSignal.timeout(90000)].filter(Boolean)),
         headers:{"Content-Type":"application/json", Authorization:`Bearer ${key}`},
         body:JSON.stringify({model,messages,...(tools?.length?{tools,tool_choice:"auto"}:{tool_choice:"none"}),max_tokens:maxTokens,temperature:0,enable_thinking:false}),

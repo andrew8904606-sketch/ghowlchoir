@@ -20,6 +20,7 @@ const env = { ...process.env, NODE_ENV: "development", CHOIR_TEST_BUILD: "1", NE
   BETTER_AUTH_URL: base, BETTER_AUTH_SECRET: "local-integration-only-secret-01234567890123456789",
   COS_BUCKET: "choir-fixture-1250000000", COS_REGION: "ap-guangzhou", COS_SECRET_ID: "fixture-id", COS_SECRET_KEY: "fixture-secret",
   CHOIR_AGENT_CHANNEL_PROBE: "1",
+  CHOIR_BATCH_GENERATION_CONCURRENCY: "8",
   DASHSCOPE_API_KEY: "isolated-fixture-no-provider-network",
   CHOIR_COS_FIXTURE: path.join(fixture, "cos"), MAKERS_PROJECT_ID: "", MAKERS_API_TOKEN: "",
   NODE_OPTIONS: `--import=${pathToFileURL(path.join(root, "tests/helpers/cos-fixture.mjs"))}` };
@@ -38,7 +39,8 @@ try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, acceptDownloads: true });
   let generationModelFailure=false,generationUnavailable=false;
   const scoreSearchRequests=[];
-  const protocolModel=fixtureDocumentModel();
+  let batchGate=null,batchActive=0,batchPeak=0;
+  const protocolModel=fixtureDocumentModel({onFinal:async()=>{if(batchGate){batchActive++;batchPeak=Math.max(batchPeak,batchActive);await batchGate;batchActive--;}}});
   const generationService=createDocumentGeneration({store,repo,model:{model:protocolModel.model,async complete(input){
     if(generationModelFailure){generationModelFailure=false;throw Object.assign(new Error("controlled provider failure"),{code:"DOCUMENT_MODEL_RATE_LIMIT",status:503});}
     return protocolModel.complete(input);
@@ -279,6 +281,45 @@ try {
   await page.reload();assert.equal((await repo.get(score.id)).summary,'人工纠正的歌词\n保留原文换行');
   assert.equal((await repo.get(score.id)).summaryReviewRequired,true);
   assert.equal(await store.get('document-jobs/'+score.documentVersion),null);
+  // Separate upload and summary queues: eight summaries run while the ninth original saves.
+  let releaseBatch;batchGate=new Promise(resolve=>{releaseBatch=resolve;});
+  await page.goto(base+'/admin/resources');
+  await page.getByLabel('选择文件',{exact:true}).setInputFiles(Array.from({length:9},(_,i)=>i+1).map(n=>({name:`批量并行${n}.txt`,mimeType:'text/plain',buffer:Buffer.from(`CHANNEL-731 batch ${n}`)})));
+  const batch=page.getByLabel('批量上传',{exact:true});await batch.waitFor();
+  await page.getByRole('button',{name:'开始／继续处理',exact:true}).waitFor({state:'visible'});
+  await page.getByRole('button',{name:'开始／继续处理',exact:true}).click();
+  const pendingBatchRow=batch.locator('.batch-item').filter({hasText:'批量并行9.txt'});
+  await pendingBatchRow.getByText('等待整理',{exact:true}).waitFor({timeout:30000});
+  assert.equal(batchPeak,8);assert.equal(batchActive,8);
+  assert.equal((await repo.list()).filter(item=>item.filename.startsWith('批量并行')).length,9);
+  await page.getByRole('button',{name:'暂停后续任务',exact:true}).click();releaseBatch();
+  await page.getByRole('button',{name:'开始／继续处理',exact:true}).waitFor();
+  await pendingBatchRow.getByText('等待整理',{exact:true}).waitFor();
+  await page.screenshot({path:'.qa/screenshots/batch-paused-mobile.png',fullPage:true});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  batchGate=null;await page.getByRole('button',{name:'开始／继续处理',exact:true}).click();
+  await pendingBatchRow.getByText('已完成',{exact:true}).waitFor();
+  await page.getByText('本轮批量处理结束，请查看每份文件的结果。',{exact:true}).waitFor();
+  assert.equal(batchPeak,8);
+  // Retry summary only: the original's COS PUT count must not increase.
+  generationModelFailure=true;
+  await page.goto(base+'/admin/resources');
+  await page.getByLabel('选择文件',{exact:true}).setInputFiles([{name:'批量重试.txt',mimeType:'text/plain',buffer:Buffer.from('CHANNEL-731 retry')},{name:'批量附件.zip',mimeType:'application/zip',buffer:Buffer.from('not parsed')}]);
+  await page.getByRole('button',{name:'开始／继续处理',exact:true}).click();
+  const retryBatch=page.getByLabel('批量上传',{exact:true});
+  await retryBatch.getByRole('button',{name:'仅重试摘要',exact:true}).waitFor();
+  // Limit response pauses new work; let active uploads finish before retry.
+  await page.getByRole('button',{name:'开始／继续处理',exact:true}).waitFor();
+  const failedBatchRow=(await repo.list()).find(item=>item.filename==='批量重试.txt');
+  const failedOperation=await store.get('operations/'+failedBatchRow.documentVersion);
+  const putCount=async()=>(await readFile(path.join(env.CHOIR_COS_FIXTURE,'requests.jsonl'),'utf8')).split('\n').filter(Boolean).map(line=>JSON.parse(line)).filter(item=>item.method==='PUT'&&item.key===failedOperation.storageKey).length;
+  assert.equal(await putCount(),1);
+  await retryBatch.getByRole('button',{name:'仅重试摘要',exact:true}).click();
+  await page.getByRole('button',{name:'开始／继续处理',exact:true}).click();
+  await retryBatch.locator('.batch-item').filter({hasText:'批量重试.txt'}).getByText('已完成',{exact:true}).waitFor();
+  await page.getByText('本轮批量处理结束，请查看每份文件的结果。',{exact:true}).waitFor();
+  const retried=(await repo.list()).find(item=>item.filename==='批量重试.txt');assert.equal(retried.generation.state,'complete');
+  assert.equal(await putCount(),1);
   // Independent probe states use a controlled adapter, separate from generation above.
   let probeState = "receiving", probeFailure = false, releaseProbe;
   const probeGate = new Promise(resolve => { releaseProbe = resolve; });

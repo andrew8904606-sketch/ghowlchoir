@@ -18,6 +18,7 @@ export function generationMessage(job) {
 }
 export function generationFailure(code) {
   return ({ DOCUMENT_MODEL_NOT_CONFIGURED: "请联系管理员配置百炼服务后重试。",
+    DOCUMENT_CHANNEL_BUSY:"当前解析任务暂时较多，请稍后仅重试摘要；COS原件已保存，无需重新上传。",
     DOCUMENT_SEARCH_UNCONFIRMED:"未能确认联网搜索已执行，本次未保存曲谱简介，请稍后重试或手动填写。",
     SERVICE_UNAVAILABLE:"自动整理服务暂时不可用，原件已保存。请稍后重试。",
     NOT_FOUND:"整理入口暂时无法确认这份资料，请将问题编号提供给管理员核对。",

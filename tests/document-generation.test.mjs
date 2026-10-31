@@ -173,3 +173,15 @@ test('a manually confirmed original title skips identification and performs only
   assert.equal(calls,1);assert.equal(value.summaryReviewRequired,true);assert(value.keywords.includes('ほらね、'));
   assert.match(value.summary,/ほらね、/);
 });
+
+test('provider 429 retries only the rejected request and preserves the same tool history',async()=>{
+  const bodies=[],waits=[];let attempts=0;
+  const model=createDocumentModel({env:{DASHSCOPE_API_KEY:'test'},wait:async ms=>waits.push(ms),fetchImpl:async(_,options)=>{
+    bodies.push(options.body);attempts++;if(attempts<3)return new Response('rate limited',{status:429,headers:{'Retry-After':'3'}});
+    return Response.json({choices:[{message:{content:'{}'},finish_reason:'stop'}]});
+  }});
+  await model.complete({messages:[{role:'user',content:'already-read content'}],tools:[],maxTokens:100});
+  assert.equal(attempts,3);assert.equal(new Set(bodies).size,1);assert.equal(waits.length,2);assert(waits[0]>=3000&&waits[1]>=8000);
+  let calls=0;const other=createDocumentModel({env:{DASHSCOPE_API_KEY:'test'},wait:async()=>assert.fail('no wait for unknown errors'),fetchImpl:async()=>{calls++;return new Response('unavailable',{status:503});}});
+  await assert.rejects(other.complete({messages:[],tools:[],maxTokens:10}),{code:'DOCUMENT_MODEL_UNAVAILABLE'});assert.equal(calls,1);
+});

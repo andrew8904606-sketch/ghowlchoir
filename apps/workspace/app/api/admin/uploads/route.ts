@@ -25,10 +25,10 @@ export async function POST(request: Request) {
       },
     });
     if (data.uploadId) {
-      rateLimit(`upload-complete:${actor.id}`, 60);
+      rateLimit(`upload-complete:${actor.id}`, 120);
       return Response.json(await uploads.complete(actor, data.uploadId), { status: 201, headers: { "Cache-Control": "private, no-store" } });
     }
-    rateLimit(`upload:${actor.id}`, 20);
+    rateLimit(`upload:${actor.id}`, 120);
     const result = await uploads.start(actor, data);
     if (result.conflict) return Response.json({ code: "FILENAME_EXISTS", existing: result.conflict }, { status: 409 });
     return Response.json(result, { headers: { "Cache-Control": "private, no-store" } });

@@ -22,7 +22,7 @@ export async function onRequest(context:unknown) {
     const headers={"Cache-Control":"private, no-store"};
     const reauthorize=()=>requireMakersOfficer(request,env);
     if(action==="start") {
-      rateLimit(`generation:${actor.id}`,20);await smallJson(request);
+      rateLimit(`generation:${actor.id}`,120);await smallJson(request);
       return Response.json(await generation(env).start(actor,{version,conversation:version},reauthorize),{headers});
     }
     const id=url.searchParams.get("id")||"";
