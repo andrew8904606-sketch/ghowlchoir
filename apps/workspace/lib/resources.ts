@@ -24,6 +24,7 @@ export type Resource = {
   previewMode: "pdf" | "none";
   previewCurrent: boolean;
   filename: string;
+  archiveOrigin?:{archive:string;path:string}|null;
   storageKey?: string;
   storageProvider?: string;
   storageBucket?: string;

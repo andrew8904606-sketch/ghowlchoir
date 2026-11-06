@@ -14,13 +14,13 @@ import {generateScoreMetadata} from "../apps/workspace/lib/score-generator.mjs";
 import {createDocumentModel} from "../apps/workspace/lib/document-model.mjs";
 import {fixtureDocumentModel,fixtureScoreIdentity,fixtureScoreLyrics} from "./helpers/document-model.mjs";
 const actor={id:"actor-a",mode:"live",active:true,isOfficer:true,department:"all",validUntil:"2099-01-01"};
-async function setup(model=fixtureDocumentModel()) {
+async function setup(model=fixtureDocumentModel(),readStoredSource) {
   const entries=new Map(),store={get:async k=>structuredClone(entries.get(k)||null),put:async(k,v)=>{entries.set(k,structuredClone(v));},delete:async k=>{entries.delete(k);},list:async prefix=>[...entries.keys()].filter(k=>k.startsWith(prefix+"/"))};
   const repo=createRepository(store),version=randomUUID(),data=new TextEncoder().encode("内容标记 CHANNEL-731，活动日期10月29日。"),id=randomUUID();
   const sha256=createHash("sha256").update(data).digest("hex"),resource={id,filename:"test.txt",bytes:data.length,department:"all",storageKey:`archives/${version}.txt`,documentVersion:version,sha256,generationInitial:{state:"waiting_file"},updated:new Date().toISOString()};
   await repo.reserve(resource);await repo.publish(id,actor.id);
   await store.put("operations/"+version,{type:"cos-upload",resourceId:id,filename:resource.filename,bytes:data.length,sha256,publishedKey:resource.storageKey});
-  const service=createDocumentGeneration({store,repo,model});
+  const service=createDocumentGeneration({store,repo,model,readStoredSource});
   return {entries,store,repo,version,data,id,resource,service,model};
 }
 async function deliver(f) {
@@ -209,4 +209,19 @@ test('provider 429 retries only the rejected request and preserves the same tool
   assert.equal(attempts,3);assert.equal(new Set(bodies).size,1);assert.equal(waits.length,2);assert(waits[0]>=3000&&waits[1]>=8000);
   let calls=0;const other=createDocumentModel({env:{DASHSCOPE_API_KEY:'test'},wait:async()=>assert.fail('no wait for unknown errors'),fetchImpl:async()=>{calls++;return new Response('unavailable',{status:503});}});
   await assert.rejects(other.complete({messages:[],tools:[],maxTokens:10}),{code:'DOCUMENT_MODEL_UNAVAILABLE'});assert.equal(calls,1);
+});
+
+test('stored originals regenerate without browser delivery, preserve manual edits, and reject changed bytes',async()=>{
+  let reads=0,corrupt=false,last;
+  const f=await setup(fixtureDocumentModel(),async()=>{reads++;last=Uint8Array.from(f.data);if(corrupt)last[0]^=1;return last;});
+  await f.store.put('resources/'+f.id,{...f.resource,storageProvider:'cos'});
+  const ticket=await deliver(f);await f.service.finish(actor,{version:f.version,id:ticket.id},async()=>actor);
+  const before=await f.repo.get(f.id);await f.repo.editSummary(f.id,{summary:'人工摘要不覆盖',revision:before.summaryRevision});
+  await f.repo.editKeyword(f.id,{value:'人工关键词'});
+  await f.service.refreshStored(actor,{version:f.version},async()=>actor);
+  assert.equal(reads,1);assert(last.every(b=>b===0));
+  const updated=await f.repo.get(f.id);assert.equal(updated.summary,'人工摘要不覆盖');assert(updated.keywords.includes('人工关键词'));
+  const saved=await f.store.get('document-results/'+f.version);corrupt=true;
+  await assert.rejects(f.service.refreshStored(actor,{version:f.version},async()=>actor),{code:'DOCUMENT_SOURCE_MISMATCH'});
+  assert.deepEqual(await f.store.get('document-results/'+f.version),saved);assert.equal(await f.store.get('document-jobs/'+f.version),null);
 });

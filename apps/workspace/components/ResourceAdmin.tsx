@@ -9,6 +9,7 @@ import { uploadContentHash } from "../lib/document-generation-client";
 import Icon from "./Icon";
 import BatchUpload from "./BatchUpload";
 import { BATCH_MAX_FILES } from "../lib/batch-upload.mjs";
+import ArchiveUpload from "./ArchiveUpload";
 
 export default function ResourceAdmin({
   showChannelProbe = false,
@@ -38,6 +39,7 @@ export default function ResourceAdmin({
   const [originalTitle,setOriginalTitle]=useState(""),[authorHint,setAuthorHint]=useState(""),[titleConfirmed,setTitleConfirmed]=useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [batchFiles,setBatchFiles]=useState<File[]>([]);
+  const [archiveFile,setArchiveFile]=useState<File|null>(null);
   const busy = phase !== "ready" && phase !== "done";
   const ext = file?.name.match(/\.[^.]+$/)?.[0] || "";
   const filename = name + ext;
@@ -224,9 +226,12 @@ export default function ResourceAdmin({
   }
   function chooseFiles(selection:FileList|null){
     if(!selection?.length)return;
+    if(selection.length===1&&/\.(rar|7z|tar|gz)$/i.test(selection[0].name)){choose(null);setError("目前支持展开ZIP压缩包；RAR、7z、tar等格式请先在本地转为ZIP。");return;}
     if(selection.length>BATCH_MAX_FILES){setError(`一次最多选择 ${BATCH_MAX_FILES} 份文件，请分批选择；尚未开始上传。`);return;}
+    if(selection.length===1&&/\.zip$/i.test(selection[0].name)){choose(null);setArchiveFile(selection[0]);return;}
     if(selection.length>1){choose(null);setBatchFiles(Array.from(selection));}else choose(selection[0]);
   }
+  if(archiveFile)return <ArchiveUpload file={archiveFile} onClose={()=>{setArchiveFile(null);reset();}} onUploadArchive={()=>{choose(archiveFile);setArchiveFile(null);}}/>;
   if(batchFiles.length)return <BatchUpload files={batchFiles} onClose={()=>{setBatchFiles([]);reset();}}/>;
   return (
     <>
@@ -295,7 +300,7 @@ export default function ResourceAdmin({
                   <>
                     <Icon name="upload" />
                     <strong>选择文件，或拖放到此处</strong>
-                    <span>曲谱、文档、图片及音频 · 支持多选</span>
+                    <span>支持多选 · 单个 ZIP 可展开子文件夹并批量整理</span>
                   </>
                 )}
                 {file && <span>{busy ? "文件已选定" : "更换文件"}</span>}

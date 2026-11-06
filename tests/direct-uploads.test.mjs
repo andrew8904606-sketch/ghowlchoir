@@ -106,3 +106,14 @@ test('confirmed score names are validated before granting and bound to this uplo
   await f.receive(second,4);await f.uploads.complete(actor,second.uploadId);
   row=await f.repo.get(id);assert.equal(row.scoreSearch,null);assert.notEqual(row.documentVersion,first.uploadId);
 });
+
+test('ZIP origin is validated before grant, persists through completion and clears on ordinary replacement',async()=>{
+  const f=fixture();
+  await assert.rejects(f.uploads.start(actor,{filename:'a.txt',bytes:10,archiveOrigin:{archive:'包.zip',path:'../escape.txt'}}),{code:'ARCHIVE_PATH_INVALID'});
+  const origin={archive:'包.zip',path:'年度/策划/a.txt'};
+  const ticket=await f.uploads.start(actor,{filename:'a.txt',bytes:10,archiveOrigin:origin});await f.receive(ticket,10);
+  const saved=await f.uploads.complete(actor,ticket.uploadId);let row=await f.repo.get(saved.id);
+  assert.deepEqual(row.archiveOrigin,origin);assert(!row.storageKey.includes('年度'));
+  const replacement=await f.uploads.start(actor,{filename:'a.txt',bytes:11,overwrite:row.id,revision:row.updated});await f.receive(replacement,11);
+  await f.uploads.complete(actor,replacement.uploadId);row=await f.repo.get(saved.id);assert.equal(row.archiveOrigin,null);
+});

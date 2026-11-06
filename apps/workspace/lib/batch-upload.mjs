@@ -32,7 +32,7 @@ export async function uploadBatchOriginal({entry,hash,put,fetchImpl=fetch,onStag
   if(!uploadId) {
     onStage("hashing");
     const sha256=entry.category==="score"?undefined:await hash(entry.file,entry.filename);
-    const ticket=await post({filename:entry.filename,bytes:entry.file.size,sha256,category:entry.category,...(entry.scoreSearch?{scoreSearch:entry.scoreSearch}:{})});
+    const ticket=await post({filename:entry.filename,bytes:entry.file.size,sha256,category:entry.category,...(entry.scoreSearch?{scoreSearch:entry.scoreSearch}:{}),...(entry.archiveOrigin?{archiveOrigin:entry.archiveOrigin}:{})});
     let target;try{target=new URL(ticket.url);}catch{throw new BatchUploadError("INVALID_UPLOAD_TARGET");}
     if(target.protocol!=="https:"||!/^[a-z0-9-]+\.cos\.[a-z0-9-]+\.myqcloud\.com$/.test(target.hostname)||
       ticket.headers?.["Content-Type"]!=="application/octet-stream"||ticket.headers?.["x-cos-forbid-overwrite"]!=="true"||typeof ticket.uploadId!=="string")throw new BatchUploadError("INVALID_UPLOAD_TARGET");

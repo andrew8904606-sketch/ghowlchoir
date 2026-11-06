@@ -1885,3 +1885,16 @@ input::file-selector-button {
 .score-search-panel details { margin: 12px 0; overflow-wrap: anywhere; }
 .score-research-form .score-research-confirm { display: flex; align-items: flex-start; gap: 8px; }
 .score-research-form .score-research-confirm input { width: 18px; min-width: 18px; height: 18px; margin-top: 3px; }
+
+.archive-upload > label { display: grid; gap: 8px; margin: 16px 0; max-width: 28rem; }
+.archive-preview { max-height: 22rem; overflow: auto; padding: 12px 12px 12px 28px; border: 1px solid var(--line, #cbd2ca); border-radius: 8px; }
+.archive-preview li { margin: 8px 0; overflow-wrap: anywhere; }
+.archive-preview strong { display: block; color: #9a3f23; font-weight: 400; }
+.archive-path { overflow-wrap: anywhere; word-break: break-word; }
+
+.search-agent { margin-block: 0 1rem; }
+.search-agent-panel { margin-top: .65rem; padding: 1rem; border: 1px solid currentColor; border-radius: .6rem; }
+.search-agent-panel form { display: grid; gap: .65rem; }
+.search-agent-panel textarea { display: block; width: 100%; min-height: 5rem; padding: .65rem; font: inherit; }
+.search-agent-web, .search-agent-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.search-agent-panel article { padding-block: .8rem; border-top: 1px solid #80808055; overflow-wrap: anywhere; }

@@ -3,10 +3,11 @@ import { AccessError } from "../../lib/policy.mjs";
 import { makersAgentContext, makersResources, requireMakersOfficer, readMakersChunk } from "../../lib/makers-agent.mjs";
 import { createDocumentModel, documentModelSettings } from "../../lib/document-model.mjs";
 import { createDocumentGeneration } from "../../lib/document-generation.mjs";
+import { createCos } from "../../lib/cos.mjs";
 const services=new WeakMap<object,ReturnType<typeof createDocumentGeneration>>();
 function generation(env:NodeJS.ProcessEnv) {
   const resources=makersResources(env);
-  if(!services.has(resources))services.set(resources,createDocumentGeneration({store:resources.store,repo:resources.repo,model:createDocumentModel({env}),configured:!!documentModelSettings(env).key}));
+  if(!services.has(resources))services.set(resources,createDocumentGeneration({store:resources.store,repo:resources.repo,model:createDocumentModel({env}),readStoredSource:(actor:unknown,resource:unknown)=>createCos(env).readDocument(actor,resource),configured:!!documentModelSettings(env).key}));
   return services.get(resources)!;
 }
 export async function onRequest(context:unknown) {
@@ -21,6 +22,10 @@ export async function onRequest(context:unknown) {
     if(!/^[a-f0-9-]{36}$/.test(version) || request.headers.get("Makers-Conversation-Id")!==version)throw new AccessError("INVALID_INPUT",400);
     const headers={"Cache-Control":"private, no-store"};
     const reauthorize=()=>requireMakersOfficer(request,env);
+    if(action==="refresh") {
+      rateLimit(`generation:${actor.id}`,120);await smallJson(request);
+      return Response.json(await generation(env).refreshStored(actor,{version},reauthorize),{headers});
+    }
     if(action==="start") {
       rateLimit(`generation:${actor.id}`,120);const input=await smallJson(request);
       if(input.retryScoreSearch)rateLimit(`score-retry:${actor.id}`,10);

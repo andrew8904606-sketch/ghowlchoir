@@ -6,14 +6,16 @@ import { uploadContentHash, deliverForGeneration, generationResponseError } from
 import { generationActive, generationFailure } from "../lib/document-generation-state.mjs";
 import { fileFeedback } from "../lib/file-feedback.mjs";
 import { validFilename } from "../lib/library-search.mjs";
-type Phase="waiting"|"hashing"|"uploading"|"saving"|"queued"|"delivering"|"generating"|"complete"|"saved"|"failed"|"uncertain";
+import { materializeBatchFile } from "../lib/archive-upload.mjs";
+export type BatchSource={name:string;size:number;load?:()=>Promise<File>;archiveOrigin?:{archive:string;path:string};blockedReason?:string};
+type Phase="waiting"|"extracting"|"hashing"|"uploading"|"saving"|"queued"|"delivering"|"generating"|"complete"|"saved"|"failed"|"uncertain";
 type Receipt={id:string;documentVersion?:string;generation?:Resource["generation"];cleanupPending?:boolean};
-type Entry={id:number;file:File;filename:string;category:"archive"|"score";originalTitle:string;authorHint:string;confirmed:boolean;phase:Phase;progress:number;message:string;uploadId?:string|null;saved?:Receipt};
-const activePhases:Phase[]=["hashing","uploading","saving","delivering","generating"];
-const names:Record<Phase,string>={waiting:"等待上传",hashing:"准备上传",uploading:"上传原件",saving:"核对保存",queued:"等待整理",delivering:"交付解析内容",generating:"后台整理",complete:"已完成",saved:"原件已保存",failed:"需要处理",uncertain:"后台状态待确认"};
+type Entry={id:number;file:BatchSource;filename:string;category:"archive"|"score";originalTitle:string;authorHint:string;confirmed:boolean;phase:Phase;progress:number;message:string;uploadId?:string|null;saved?:Receipt};
+const activePhases:Phase[]=["extracting","hashing","uploading","saving","delivering","generating"];
+const names:Record<Phase,string>={waiting:"等待上传",extracting:"展开文件",hashing:"准备上传",uploading:"上传原件",saving:"核对保存",queued:"等待整理",delivering:"交付解析内容",generating:"后台整理",complete:"已完成",saved:"原件已保存",failed:"需要处理",uncertain:"后台状态待确认"};
 const mb=(bytes:number)=>bytes<1024?`${bytes} B`:bytes<1024*1024?(bytes/1024).toFixed(1)+" KB":(bytes/1024/1024).toFixed(1)+" MB";
-export default function BatchUpload({files,onClose}:{files:File[];onClose:()=>void}) {
-  const [rows,setRows]=useState<Entry[]>(()=>files.map((file,id)=>({id,file,filename:file.name,category:"archive",originalTitle:"",authorHint:"",confirmed:false,phase:"waiting",progress:0,message:""})));
+export default function BatchUpload({files,onClose}:{files:BatchSource[];onClose:()=>void}) {
+  const [rows,setRows]=useState<Entry[]>(()=>files.map((file,id)=>({id,file,filename:file.name,category:"archive",originalTitle:"",authorHint:"",confirmed:false,phase:file.blockedReason?"failed":"waiting",progress:0,message:file.blockedReason||""})));
   const entries=useRef(rows),alive=useRef(true),paused=useRef(false),running=useRef(false),wakeups=useRef<(()=>void)[]>([]);
   const [busy,setBusy]=useState(false),[pauseRequested,setPauseRequested]=useState(false),[notice,setNotice]=useState("");
   const [limits,setLimits]=useState(batchLimits()),[concurrency,setConcurrency]=useState(batchLimits().generationConcurrency),[policyReady,setPolicyReady]=useState(false);
@@ -38,7 +40,7 @@ export default function BatchUpload({files,onClose}:{files:File[];onClose:()=>vo
     return()=>{window.removeEventListener("beforeunload",warn);document.removeEventListener("click",leave,true);};
   },[pending]);
   function stop(message:string){paused.current=true;setPauseRequested(true);setNotice(message);wake();}
-  function inputError(row:Entry){return !validFilename(row.filename)||!row.file.size?"请核对文件名称和大小。":row.category==="score"&&row.originalTitle.trim()&&!row.confirmed?"请核对原文曲名并勾选确认。":"";}
+  function inputError(row:Entry){return row.file.blockedReason||(!validFilename(row.filename)||!row.file.size?"请核对文件名称和大小。":row.category==="score"&&row.originalTitle.trim()&&!row.confirmed?"请核对原文曲名并勾选确认。":"");}
   function errorText(error:unknown){const code=(error as Error).message;return /^DOCUMENT_/.test(code)?generationFailure(code):(()=>{const feedback=fileFeedback(code);return feedback.title+"："+feedback.message;})();}
   function put(ticket:{url:string;headers:Record<string,string>},file:File,id:number){return new Promise<void>((resolve,reject)=>{
     const xhr=new XMLHttpRequest();xhr.open("PUT",ticket.url);xhr.withCredentials=false;
@@ -52,7 +54,10 @@ export default function BatchUpload({files,onClose}:{files:File[];onClose:()=>vo
     const delay=Math.max(0,lastUploadStart.current+BATCH_MIN_START_INTERVAL-Date.now());if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
     if(paused.current||!alive.current)return;lastUploadStart.current=Date.now();
     try {
-      const saved=await uploadBatchOriginal({entry:{...row,scoreSearch:row.category==="score"&&row.originalTitle.trim()?{originalTitle:row.originalTitle.trim(),authorHint:row.authorHint.trim(),confirmed:true}:null},
+      if(row.file.load&&!row.uploadId)update(row.id,{phase:"extracting",message:""});
+      const original=row.uploadId?row.file:await materializeBatchFile(row.file);
+      if(!alive.current||paused.current){update(row.id,{phase:"waiting"});return;}
+      const saved=await uploadBatchOriginal({entry:{...row,file:original,archiveOrigin:row.file.archiveOrigin,scoreSearch:row.category==="score"&&row.originalTitle.trim()?{originalTitle:row.originalTitle.trim(),authorHint:row.authorHint.trim(),confirmed:true}:null},
         hash:uploadContentHash,put:(ticket:{url:string;headers:Record<string,string>},file:File)=>put(ticket,file,row.id),
         onStage:(phase:Phase)=>update(row.id,{phase,message:"",progress:0}),onCheckpoint:(uploadId:string|null)=>update(row.id,{uploadId})}) as Receipt;
       const ready=saved.documentVersion&&saved.generation?.state==="waiting_file";
@@ -68,7 +73,9 @@ export default function BatchUpload({files,onClose}:{files:File[];onClose:()=>vo
       const startAt=Math.max(Date.now(),lastGenerationStart.current+BATCH_MIN_START_INTERVAL);lastGenerationStart.current=startAt;
       if(startAt>Date.now())await new Promise(resolve=>setTimeout(resolve,startAt-Date.now()));
       if(paused.current||!alive.current){update(row.id,{phase:"queued"});return;}
-      await deliverForGeneration({file:row.file,version:row.saved!.documentVersion!,onProgress:progress=>update(row.id,{progress}),onReceived:()=>update(row.id,{phase:"generating"})});
+      const original=row.category==="score"?undefined:await materializeBatchFile(row.file);
+      if(!alive.current||paused.current){update(row.id,{phase:"queued"});return;}
+      await deliverForGeneration({file:original,version:row.saved!.documentVersion!,onProgress:progress=>update(row.id,{progress}),onReceived:()=>update(row.id,{phase:"generating"})});
       update(row.id,{phase:"complete",progress:100,message:row.category==="score"?"联网结果需要人工复核，可在摘要中修改。":"摘要与关键词已保存。"});
     }catch(error){
       try {const item=await status(row);if(item.generation?.state==="complete"){update(row.id,{phase:"complete",message:"结果已保存。"});continue;}
@@ -92,7 +99,7 @@ export default function BatchUpload({files,onClose}:{files:File[];onClose:()=>vo
   function retry(row:Entry){if(busy)return;if(!row.saved&&inputError(row)){setNotice(inputError(row));return;}update(row.id,{phase:row.saved?"queued":"waiting",message:""});}
   const done=rows.filter(r=>["complete","saved"].includes(r.phase)).length,errors=rows.filter(r=>["failed","uncertain"].includes(r.phase)).length;
   return <section className="batch-upload document-detail" aria-label="批量上传">
-    <div className="batch-heading"><h2>批量上传 · {rows.length} 份</h2><button type="button" className="text-button" disabled={busy} onClick={()=>{if(!pending||window.confirm("放弃尚未交付的批量任务并返回吗？已保存原件会保留。"))onClose();}}>返回单文件上传</button></div>
+    <div className="batch-heading"><h2>批量上传 · {rows.length} 份</h2><button type="button" className="text-button" disabled={busy} onClick={()=>{if(!pending||window.confirm("放弃尚未交付的批量任务并返回吗？已保存原件会保留。"))onClose();}}>返回文件选择</button></div>
     <p className="muted">上传平稳进行，摘要可并行生成。原件与摘要分别显示结果；关闭或刷新页面会丢失尚未交付的任务。</p>
     <div className="batch-controls">
       <label>摘要同时处理数量<select aria-label="摘要同时处理数量" disabled={busy||!policyReady} value={concurrency} onChange={event=>setConcurrency(Number(event.target.value))}>{Array.from({length:limits.generationConcurrency},(_,i)=><option key={i+1} value={i+1}>{i+1} 份</option>)}</select></label>
@@ -107,6 +114,7 @@ export default function BatchUpload({files,onClose}:{files:File[];onClose:()=>vo
       const editable=!busy&&!row.saved&&!row.uploadId;
       return <article className="batch-item" key={row.id}>
         <div className="batch-item-heading"><strong>{row.filename}</strong><span>{names[row.phase]}{row.phase==="uploading"||row.phase==="delivering"?` ${row.progress}%`:""}</span></div>
+        {row.file.archiveOrigin&&<p className="muted archive-path">原始路径：{row.file.archiveOrigin.path}</p>}
         <p className="muted">{mb(row.file.size)} · 原件{row.saved?"已保存":"尚未确认保存"}</p>
         {row.message&&<p className={row.phase==="failed"?"form-error":"muted"}>{row.message}</p>}
         {!row.saved&&<details><summary>文件名称与曲谱设置</summary><div className="admin-fields">
@@ -116,7 +124,7 @@ export default function BatchUpload({files,onClose}:{files:File[];onClose:()=>vo
             {row.originalTitle.trim()&&<><label className="wide-field">作者线索（选填）<input aria-label={`作者线索 ${row.file.name}`} disabled={!editable} value={row.authorHint} maxLength={300} onChange={event=>update(row.id,{authorHint:event.target.value,confirmed:false})}/></label><label className="score-name-confirm wide-field"><input type="checkbox" disabled={!editable} checked={row.confirmed} onChange={event=>update(row.id,{confirmed:event.target.checked})}/>我已核对原文曲名对应这份曲谱</label></>}
           </>}
         </div></details>}
-        <div className="actions">{row.saved&&<a className="text-button" href={`/library?file=${row.saved.id}`}>查看资料</a>}{row.phase==="failed"&&<button type="button" className="small-button" disabled={busy} onClick={()=>retry(row)}>{row.saved?"仅重试摘要":row.uploadId?"重试核对保存":"改名或核对后重试"}</button>}</div>
+        <div className="actions">{row.saved&&<a className="text-button" href={`/library?file=${row.saved.id}`}>查看资料</a>}{row.phase==="failed"&&!row.file.blockedReason&&<button type="button" className="small-button" disabled={busy} onClick={()=>retry(row)}>{row.saved?"仅重试摘要":row.uploadId?"重试核对保存":"改名或核对后重试"}</button>}</div>
       </article>;
     })}</div>
   </section>;

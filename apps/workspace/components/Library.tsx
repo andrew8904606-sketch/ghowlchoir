@@ -7,6 +7,7 @@ import { responseFeedback } from "../lib/file-feedback.mjs";
 import DownloadButton from "./DownloadButton";
 import DeleteButton from "./DeleteButton";
 import SummaryEditor from "./SummaryEditor";
+import BatchRefresh from "./BatchRefresh";
 type Word = NonNullable<Resource["keywordItems"]>[number];
 export default function Library({
   resources,
@@ -29,6 +30,7 @@ export default function Library({
   const [saving, setSaving] = useState(false),
     [error, setError] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  const [refreshItems,setRefreshItems]=useState<Resource[]|null>(null);
   const [summaryDirty,setSummaryDirty]=useState(false),[summaryBusy,setSummaryBusy]=useState(false),[summaryEpoch,setSummaryEpoch]=useState(0);
   const baseline = useMemo(
     () => items.filter((r) => !scores || r.category === "score"),
@@ -190,10 +192,12 @@ export default function Library({
                 ? `已选 ${selected.length} 项`
                 : `${query ? "搜索结果" : "全部资料"} · ${matches.length} 份`}
             </p>
-            <span className="selection-hint">最多选择 6 项下载</span>
+            <span className="selection-hint">更新任务自动排队；批量下载最多6份</span>
+            <button type="button" className="text-button" onClick={()=>{if(canLeave())setSelected(matches.map(row=>row.resource.id));}}>选择当前全部结果</button>
           </div>
           {selected.length > 0 && (
             <div className="selection-actions">
+              <button type="button" className="small-button" disabled={!!refreshItems} onClick={()=>{if(canLeave())setRefreshItems(items.filter(item=>selected.includes(item.id)));}}>更新所选检索信息</button>
               <button
                 type="button"
                 className="text-button"
@@ -201,18 +205,19 @@ export default function Library({
               >
                 取消选择
               </button>
-              <DownloadButton
+              {selected.length<=6&&<DownloadButton
                 items={items.filter((r) => selected.includes(r.id))}
                 onStarted={() => setSelected([])}
                 onMissing={removeMissing}
                 className="button primary"
               >
                 下载所选 ↓
-              </DownloadButton>
+              </DownloadButton>}
             </div>
           )}
         </div>
       )}
+      {refreshItems&&<BatchRefresh resources={refreshItems} onClose={()=>setRefreshItems(null)} onUpdated={item=>setItems(rows=>rows.map(row=>row.id===item.id?item:row))}/>}
       <div
         ref={listRef}
         className={`resource-list ${compact ? "compact-list" : ""}`}
@@ -239,7 +244,6 @@ export default function Library({
                   aria-label={`选择 ${r.filename}`}
                   type="checkbox"
                   checked={selected.includes(r.id)}
-                  disabled={!selected.includes(r.id) && selected.length >= 6}
                   onChange={(event) =>
                     setSelected((current) =>
                       event.target.checked
@@ -263,6 +267,7 @@ export default function Library({
                 <h3>{r.filename}</h3>
                 {r.summary && <p className="resource-summary">{r.summary}</p>}
                 {r.summaryReviewRequired&&<p className="summary-review-note">联网整理 · 需要人工复核</p>}
+                {r.archiveOrigin&&<p className="muted archive-path">来自 {r.archiveOrigin.archive}：{r.archiveOrigin.path}</p>}
                 <div className="resource-meta">
                   <span>
                     {Number.isFinite(Date.parse(r.updated))

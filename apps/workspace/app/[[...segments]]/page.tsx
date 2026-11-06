@@ -3,6 +3,7 @@ import { redirect, notFound } from "next/navigation";
 import { requireOfficer } from "../../lib/session";
 import { getResource, resourcesFor, publicMetadata } from "../../lib/resources";
 import Library from "../../components/Library";
+import SearchAgent from "../../components/SearchAgent";
 import ResourceAdmin from "../../components/ResourceAdmin";
 import DownloadButton from "../../components/DownloadButton";
 import WorkspaceShell from "../../components/WorkspaceShell";
@@ -100,6 +101,8 @@ export default async function Workspace({
           : "查找、下载与整理全部团内资料。";
     action = uploadLink;
     body = (
+      <>
+      {path === "library" && <SearchAgent />}
       <Library
         resources={
           path === "handbook"
@@ -108,6 +111,7 @@ export default async function Workspace({
         }
         scores={path === "scores"}
       />
+      </>
     );
   } else if (
     segments[0] === "library" &&

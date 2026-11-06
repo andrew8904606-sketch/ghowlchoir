@@ -12,6 +12,7 @@ import { largeTextPdf } from "./helpers/large-text-pdf.mjs";
 import { fixtureDocumentModel, fixtureScoreIdentity, fixtureScoreLyrics } from "./helpers/document-model.mjs";
 import { createDocumentGeneration } from "../apps/workspace/lib/document-generation.mjs";
 import { readMakersChunk } from "../apps/workspace/lib/makers-agent.mjs";
+import {ZipWriter,Uint8ArrayWriter,TextReader} from "@zip.js/zip.js/lib/zip-core-native.js";
 const root = process.cwd(), base = "http://127.0.0.1:4184";
 await mkdir(".qa/screenshots", { recursive: true });
 const fixture = await mkdtemp(path.join(root, ".qa/library-http-"));
@@ -41,7 +42,7 @@ try {
   const scoreSearchRequests=[];
   let batchGate=null,batchActive=0,batchPeak=0;
   const protocolModel=fixtureDocumentModel({onFinal:async()=>{if(batchGate){batchActive++;batchPeak=Math.max(batchPeak,batchActive);await batchGate;batchActive--;}}});
-  const generationService=createDocumentGeneration({store,repo,model:{model:protocolModel.model,async complete(input){
+  const generationService=createDocumentGeneration({store,repo,readStoredSource:async(actor,resource)=>new Uint8Array(await readFile(path.join(env.CHOIR_COS_FIXTURE,resource.storageKey))),model:{model:protocolModel.model,async complete(input){
     if(generationModelFailure){generationModelFailure=false;throw Object.assign(new Error("controlled provider failure"),{code:"DOCUMENT_MODEL_RATE_LIMIT",status:503});}
     return protocolModel.complete(input);
   },async search({messages}){scoreSearchRequests.push(messages);if(messages[0].content.includes('本轮只确认作品'))return fixtureScoreIdentity();return fixtureScoreLyrics();}}});
@@ -53,7 +54,8 @@ try {
       const token=/choir-session=([^;]+)/.exec(headers.cookie||"")?.[1];
       const actor=await identity.session(token),reauthorize=()=>identity.session(token);
       let result;
-      if(action==="start")result=await generationService.start(actor,{version,conversation:request.headers()["makers-conversation-id"],...JSON.parse(request.postData()||'{}')},reauthorize);
+      if(action==="refresh")result=await generationService.refreshStored(actor,{version},reauthorize);
+      else if(action==="start")result=await generationService.start(actor,{version,conversation:request.headers()["makers-conversation-id"],...JSON.parse(request.postData()||'{}')},reauthorize);
       else if(action==="chunk")result=await generationService.receive(actor,{version,id,index:Number(url.searchParams.get("index")),data:await readMakersChunk(new Request(request.url(),{method:"POST",headers,body:request.postDataBuffer()}))});
       else result=await generationService.finish(actor,{version,id},reauthorize);
       await route.fulfill({json:result});
@@ -293,6 +295,36 @@ try {
   await page.getByRole('button',{name:'开始检索',exact:true}).click();
   await page.getByText('检索结果已更新；如手动修改过摘要，手动内容已保留。',{exact:true}).waitFor();
   assert.equal((await repo.get(score.id)).summary,'人工纠正的歌词\n保留原文换行');
+  // ZIP entries are expanded lazily through the same uploader and generator.
+  const zipWriter=new ZipWriter(new Uint8ArrayWriter(),{useWebWorkers:false});
+  for(const [path,content] of [['年度/策划/压缩说明.txt','CHANNEL-731 zip first'],['年度/交接/压缩说明.txt','CHANNEL-731 zip second'],['年度/流程.md','CHANNEL-731 zip markdown'],['年度/附件.png','fixture-image-original-only']])
+    await zipWriter.add(path,new TextReader(content));
+  const zipData=await zipWriter.close();
+  await page.goto(base+'/admin/resources');
+  await page.getByLabel('选择文件',{exact:true}).setInputFiles({name:'多层资料包.zip',mimeType:'application/zip',buffer:Buffer.from(zipData)});
+  await page.getByText('找到 4 个文件，可上传 4 个。',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'确认文件并进入批量上传',exact:true}).click();
+  const zipBatch=page.getByLabel('批量上传',{exact:true});await zipBatch.waitFor();
+  await page.getByRole('button',{name:'开始／继续处理',exact:true}).click();
+  await page.getByText('已保存并处理 4 / 4 份 · 需要处理 0 份',{exact:true}).waitFor({timeout:30000});
+  const zipRows=(await repo.list()).filter(item=>item.archiveOrigin?.archive==='多层资料包.zip');
+  assert.equal(zipRows.length,4);assert.equal(new Set(zipRows.map(item=>item.filename)).size,4);
+  for(const item of zipRows.filter(item=>!item.filename.endsWith('.png')))assert.equal(item.generation.state,'complete');
+  assert(zipRows.some(item=>item.archiveOrigin.path==='年度/交接/压缩说明.txt'));
+  await page.screenshot({path:'.qa/screenshots/zip-upload-mobile.png',fullPage:true});
+  await page.goto(base+'/library?q='+encodeURIComponent('年度/交接'));
+  await page.getByRole('heading',{name:'压缩说明 (2).txt',exact:true}).waitFor();
+  await page.reload();await page.getByText('来自 多层资料包.zip：年度/交接/压缩说明.txt',{exact:true}).waitFor();
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  // Updating existing metadata sends only refresh requests, never uploads.
+  await page.goto(base+'/library?q='+encodeURIComponent('压缩说明'));
+  await page.getByRole('checkbox',{name:'选择 压缩说明.txt',exact:true}).check();
+  await page.getByRole('checkbox',{name:'选择 压缩说明 (2).txt',exact:true}).check();
+  await page.getByRole('button',{name:'更新所选检索信息',exact:true}).click();
+  const refreshPanel=page.getByLabel('批量更新检索信息',{exact:true});
+  await refreshPanel.getByRole('button',{name:'开始／继续更新',exact:true}).click();
+  await refreshPanel.getByText('已完成 2 / 2 份',{exact:true}).waitFor({timeout:30000});
+  await refreshPanel.getByRole('button',{name:'关闭',exact:true}).click();
   // Separate upload and summary queues: eight summaries run while the ninth original saves.
   let releaseBatch;batchGate=new Promise(resolve=>{releaseBatch=resolve;});
   await page.goto(base+'/admin/resources');

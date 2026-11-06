@@ -45,6 +45,10 @@ export function createDocumentModel({ env = process.env, fetchImpl = fetch, wait
         {role:"user",content:JSON.stringify({query,pages})},
       ]});
       let value;try{value=JSON.parse(response.message.content.trim().replace(/^```(?:json)?\s*/,"").replace(/\s*```$/,""));}catch{fail("DOCUMENT_MODEL_INVALID_OUTPUT");}
+      value.search_tags=(Array.isArray(value.search_tags)?value.search_tags:[]).slice(0,8).filter(tag=>
+        tag&&["language","country","style","composer"].includes(tag.category)&&typeof tag.value==="string"&&tag.value.trim()&&tag.value.length<=80&&
+        typeof tag.quote==="string"&&tag.quote.trim().length>=2&&tag.quote.length<=500&&Array.isArray(tag.source_urls)&&
+        supportedSourceFact(tag.quote,pages.filter(page=>tag.source_urls.includes(page.url))));
       // A proposed name is useful for the next query even when it has no
       // evidence yet. Keep that hypothesis separate from publishable facts.
       if(typeof value.matched==="boolean")value.query_hint=typeof value.original_title==="string"&&value.original_title.trim()?

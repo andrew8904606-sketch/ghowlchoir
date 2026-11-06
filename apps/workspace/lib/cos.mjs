@@ -2,6 +2,7 @@ import COS from "cos-nodejs-sdk-v5";
 import STS from "qcloud-cos-sts";
 import { AccessError, officerAllowed, safeStorageKey } from "./policy.mjs";
 import { cosOrigin } from "./cos-public.mjs";
+import { boundedBytes } from "./webdav.mjs";
 
 export function createCos(env = process.env, { fetcher = fetch, grant = options => STS.getCredential(options) } = {}) {
   const origin = cosOrigin(env);
@@ -161,6 +162,12 @@ export function createCos(env = process.env, { fetcher = fetch, grant = options 
         "response-content-disposition": `attachment; filename="document"; filename*=UTF-8''${name}`,
         "response-content-type": "application/octet-stream", "response-cache-control": "private, no-store",
       } });
+    },
+    async readDocument(actor,resource) {
+      actorAllowed(actor);assertLocation(resource);
+      if(resource.bytes>100*1024*1024)throw new AccessError("DOCUMENT_TOO_LARGE",413);
+      const response=await request("GET",resource.storageKey);await ensure(response);
+      return new Uint8Array(await boundedBytes(response.body,100*1024*1024));
     },
     async remove(actor, resource) {
       actorAllowed(actor); assertLocation(resource);

@@ -10,6 +10,7 @@ export function searchResources(resources, query) {
   return resources.map((resource, order) => {
     const hits = terms.flatMap(term => {
       if (resource.filename.includes(term)) return [{ term, source: "filename" }];
+      if (resource.archiveOrigin?.path.includes(term)||resource.archiveOrigin?.archive.includes(term))return [{term,source:"path"}];
       if ((resource.keywords || []).some(word => word.includes(term)))
         return [{ term, source: "keyword" }];
       return [];

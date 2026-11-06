@@ -8,7 +8,7 @@ import { AccessError, resourceAllowed } from "./policy.mjs";
 import { summaryBinding } from "./resource-summary.mjs";
 import { confirmedScoreSearch,scoreSearchHint as validateScoreHint } from "./score-search-input.mjs";
 const fail = (code,status=409) => {throw new AccessError(code,status);};
-export function createDocumentGeneration({store,repo,model,configured=true,clock=Date.now}) {
+export function createDocumentGeneration({store,repo,model,readStoredSource,configured=true,clock=Date.now}) {
   const locks=new Map(), running=new Map();
   function unavailable(diagnostic){const error=new AccessError("NOT_FOUND",404);error.diagnostic=diagnostic;throw error;}
   async function authorize(actor,version) {
@@ -90,6 +90,36 @@ export function createDocumentGeneration({store,repo,model,configured=true,clock
     return ticket;
   }
   return {
+    async refreshStored(actor,{version},reauthorize) {
+      const {operation,resource}=await authorize(actor,version);
+      if(resource.category==="score") {
+        const ticket=await this.start(actor,{version,conversation:version,retryScoreSearch:true,scoreSearch:resource.scoreSearch},reauthorize);
+        return this.finish(actor,{version,id:ticket.id},reauthorize);
+      }
+      if(locks.has(version)||running.has(version))fail("DOCUMENT_GENERATION_RUNNING");
+      const previous=await store.get("document-jobs/"+version);
+      if(previous&&generationActive(previous.state)&&previous.deadline>clock())fail("DOCUMENT_GENERATION_RUNNING");
+      const eligibility=initialGeneration(resource.filename,resource.bytes,configured,resource.category);
+      if(eligibility.state!=="waiting_file")fail(eligibility.code,400);
+      if(!readStoredSource||resource.storageProvider!=="cos"||!operation.sha256||operation.sha256!==resource.sha256)fail("DOCUMENT_SOURCE_UNVERIFIED");
+      // Hold the per-version admission lock before asynchronous source reads.
+      if(locks.has(version)||running.has(version))fail("DOCUMENT_GENERATION_RUNNING");
+      locks.set(version,true);
+      let source,ticket;
+      try {
+        const context={version,resourceId:resource.id,sha256:operation.sha256,reauthorize,deadline:clock()+15*60*1000};
+        ticket=ingress.start(actor.id,{filename:resource.filename,bytes:resource.bytes},context);context.id=ticket.id;
+        await store.put("document-jobs/"+version,{id:ticket.id,actorId:actor.id,resourceId:resource.id,state:"parsing",deadline:context.deadline});
+        source=await readStoredSource(await reauthorize(),resource);
+        if(source.byteLength!==resource.bytes)fail("DOCUMENT_SOURCE_MISMATCH");
+        for(let index=0;index<ticket.chunks;index++)await ingress.receive(actor.id,ticket.id,index,source.subarray(index*ticket.chunkBytes,(index+1)*ticket.chunkBytes));
+        await ingress.finish(actor.id,ticket.id);
+        return (await repo.get(resource.id))?.generation;
+      } finally {
+        source?.fill(0);if(ticket){try{ingress.remove(actor.id,ticket.id);}catch{}await store.delete("document-jobs/"+version).catch(()=>{});}
+        locks.delete(version);
+      }
+    },
     async start(actor,input,reauthorize) {
       if(locks.has(input.version))fail("DOCUMENT_GENERATION_RUNNING");
       const promise=startInternal(actor,input,reauthorize);locks.set(input.version,promise);

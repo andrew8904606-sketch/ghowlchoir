@@ -88,3 +88,26 @@ test('an unsupported title can guide the next query but cannot become a confirme
   assert.equal(result.matched,false);assert.equal(result.original_title,'');assert.equal(result.composer,'');assert.equal(result.lyricist,'');
   assert.equal(result.candidates.length,0);assert.deepEqual(result.evidence_urls,[]);assert.match(result.query_hint,/未经证实的原名/);
 });
+
+test('song keywords retain authors and add compact source-backed language, country and style tags',async()=>{
+  const url='https://publisher.example.test/horane-lyrics';
+  const value=await generateScoreMetadata({filename:'曲谱.pdf',scoreSearch:{originalTitle:'ほらね、',authorHint:'松下耕',confirmed:true},model:{async retrieve(){return fixtureScoreLyrics({search_tags:[
+    {category:'language',value:'日语',source_urls:[url]},
+    {category:'country',value:'作曲家国籍：日本',source_urls:[url]},
+    {category:'style',value:'现代合唱',source_urls:[url]},
+    {category:'composer',value:'松下耕',source_urls:[url]},
+    {category:'style',value:'无依据标签',source_urls:['https://invented.test']}
+  ]});}}});
+  assert.deepEqual(value.keywords,['ほらね、','松下耕','伊東恵司','日语','作曲家国籍：日本','现代合唱']);
+});
+test('tag evidence must appear on the cited page, not merely accompany a real URL',async()=>{
+  const model=createDocumentModel({env:{DASHSCOPE_API_KEY:'private'},fetchImpl:async target=>{
+    if(target==='https://api.tavily.com/search')return Response.json({results:[{url,title:'作品资料',raw_content:'The composer is Japanese. Modern choral music.'}]});
+    return Response.json({choices:[{message:{content:JSON.stringify({search_tags:[
+      {category:'country',value:'作曲家国籍：日本',quote:'The composer is Japanese.',source_urls:[url]},
+      {category:'style',value:'爵士',quote:'Jazz arrangement',source_urls:[url]}
+    ]})},finish_reason:'stop'}]});
+  }});
+  const response=await model.retrieve({query:'作品',messages:[],maxTokens:1000});
+  assert.equal(JSON.parse(response.message.content).search_tags.length,1);
+});
