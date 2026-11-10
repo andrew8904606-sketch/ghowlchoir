@@ -1,4 +1,5 @@
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
+import { searchResources } from "../library-search.mjs";
 import { fingerprint, projectResource, retrieve } from "./retrieval.mjs";
 
 const State=Annotation.Root({ run:Annotation() });
@@ -80,11 +81,32 @@ export async function searchAgent({resources, query, previous=null, allowWeb=fal
       observations.unshift(o); remaining-=size;
     }
     return {turns:run.turns,intent:run.intent,observations,omittedObservations:run.observations.length-observations.length,
-      webAvailable:allowWeb && Boolean(provider.web) && run.webCalls<3, remainingDecisions:Math.max(0,10-run.rounds)};
+      webAvailable:allowWeb && Boolean(provider.web) && run.webCalls<3, remainingDecisions:Math.max(0,10-run.rounds),
+      nextStep:run.feedback || (run.observations.at(-1)?.sources
+        ? "把外部候选名称转为内部查询，不要请用户确认你能自己验证的候选。"
+        : run.observations.at(-1)?.files?.length
+          ? "检查这些文件是否满足需求；不足时从摘要提取桥接词继续查找，满足则整理返回。"
+          : "用用户已有的可靠线索进行内部查找。没有命中就拆短词、去掉软条件、模糊或联网扩展后再查。")};
   };
   const fail=(run,code)=>update(run,{result:{status:"failed",code,items:[],missing:[]}});
   const observe=(run,o)=>update(run,{observations:[...run.observations,{number:run.observations.length+1,...o}],degraded:run.degraded||o.status==="error"});
   const graph=new StateGraph(State)
+    .addNode("seed",({run})=>{
+      report("internal");
+      const direct=searchResources(rows,query);
+      const found=direct.length ? {rows:direct.slice(0,12).map(r=>r.resource),total:direct.length}
+        : retrieve(rows,[query]);
+      const next=observe(run,{action:{kind:"search",terms:[query]},status:found.total?"ok":"empty",
+        total:found.total,truncated:found.rows.length<found.total,files:found.rows});
+      // A literal filename/keyword query is already solved without semantic expansion.
+      if(!previous && direct.length && query.length<=100 && !/[,，。？！?！]/.test(query)) {
+        return update(next.run,{next:"verify",draft:{items:found.rows.map(row=>({
+          id:row.id,quote:(fields(row).find(v=>v.includes(query))||row.filename).slice(0,200),
+          reason:"文件名或关键词直接匹配。",tentative:false
+        })),missing:found.rows.length<found.total?["还有更多匹配资料，请使用普通搜索查看。"]:[]}});
+      }
+      return update(next.run,{next:"decide"});
+    })
     .addNode("decide",async ({run})=>{
       if(signal.aborted) return fail(run,"SEARCH_AGENT_TIMEOUT");
       if(run.rounds>=10) return update(run,{next:"compose",degraded:true});
@@ -94,6 +116,13 @@ export async function searchAgent({resources, query, previous=null, allowWeb=fal
       catch {return fail(run,signal.aborted?"SEARCH_AGENT_TIMEOUT":"SEARCH_AGENT_MODEL_FAILED");}
       run={...run,rounds:run.rounds+1,intent:interpret(raw?.intent,run)};
       if(!a) return fail(run,"SEARCH_AGENT_MODEL_FAILED");
+      if(a.kind==="clarify" && run.rounds<10) {
+        const searches=run.observations.filter(o=>o.action?.kind==="search").length;
+        const afterWeb=run.observations.at(-1)?.sources?.length;
+        if(searches<2 || afterWeb) return update(run,{next:"decide",feedback:afterWeb
+          ? "暂不能追问：先用外部候选曲名回查内部索引。"
+          : "暂不能追问：先从现有描述提取最明确的短线索，至少执行一次新的内部查询。"});
+      }
       if(a.kind==="clarify") return update(run,{action:a,next:run.clarifications<2&&run.rounds<10?"clarify":"compose"});
       if(a.kind==="compose") return update(run,{next:"compose"});
       const key=JSON.stringify(a.kind==="search"?{...a,terms:a.terms.map(t=>t.toLowerCase()).sort()}:a);
@@ -101,7 +130,7 @@ export async function searchAgent({resources, query, previous=null, allowWeb=fal
         if(run.observations.at(-1)?.code==="DUPLICATE") return update(run,{next:"compose",degraded:true});
         return observe({...run,next:"decide"},{status:"error",code:"DUPLICATE",action:a});
       }
-      return update(run,{action:a,attempted:[...run.attempted,key],next:a.kind==="web"?"external":"internal"});
+      return update(run,{feedback:null,action:a,attempted:[...run.attempted,key],next:a.kind==="web"?"external":"internal"});
     })
     .addNode("internal",({run})=>{
       report("internal");
@@ -149,6 +178,10 @@ export async function searchAgent({resources, query, previous=null, allowWeb=fal
       let rejected=false;
       const checked=await Promise.all(list(run.draft.items,12).map(async item=>{
         const row=observed.get(item?.id),quote=clean(item?.quote,200);
+        // Only enforce an explicitly required, unambiguous format in this turn.
+        const required=[...query.matchAll(/(?:必须|只要|仅限)[^。！？,，;；]{0,16}?\b(midi|mid|mp3|pdf|xlsx|docx)\b/gi)]
+          .map(m=>m[1].toLowerCase().replace(/^midi$/,"mid"));
+        if(row && required.length===1 && row.format!==required[0]) return null;
         if(!row||quote.length<3||!fields(row).some(field=>field.includes(quote))) return null;
         let live;
         try {live=await verifyResource(row.id);}catch {return null;}
@@ -171,7 +204,8 @@ export async function searchAgent({resources, query, previous=null, allowWeb=fal
         : items.length ? (missing.length||items.some(i=>i.tentative)?"partial":"completed") : "no_matches";
       return update(run,{result:{status,items,missing}});
     })
-    .addEdge(START,"decide")
+    .addEdge(START,"seed")
+    .addConditionalEdges("seed",({run})=>run.next,["decide","verify"])
     .addConditionalEdges("decide",({run})=>run.result?END:run.next,
       [END,"decide","internal","external","clarify","compose"])
     .addEdge("internal","decide").addEdge("external","decide")

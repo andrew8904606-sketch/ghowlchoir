@@ -12,9 +12,10 @@ await writeFile(fixture,`
 const actual=globalThis.fetch;
 globalThis.fetch=(input,options)=>{
   if(String(input)!=="https://api.deepseek.com/chat/completions") return actual(input,options);
-  const {stage,turns,observations}=JSON.parse(JSON.parse(options.body).messages.at(-1).content);
-  const output=stage==="compose"?{items:[{id:"demo-plan",quote:"音乐会筹备清单",tentative:false}],missing:[]}
-    : turns.length===1&&turns[0].includes("补充") ? {kind:"clarify",question:"找音乐会筹备清单吗？"}
+  const {阶段,turns,observations}=JSON.parse(JSON.parse(options.body).messages.at(-1).content);
+  const output=阶段==="整理检索结果"?{items:[{id:"demo-plan",quote:"音乐会筹备清单",tentative:false}],missing:[]}
+    : turns.length===1&&turns[0].includes("补充") ? (observations.filter(o=>o.action?.kind==="search").length<2
+      ? {kind:"search",terms:["音乐会筹备清单"]} : {kind:"clarify",question:"找音乐会筹备清单吗？"})
     : observations.length ? {kind:"compose"} : {kind:"search",terms:["音乐会筹备清单"]};
   return Promise.resolve(Response.json({choices:[{message:{content:JSON.stringify(output)}}]}));
 };

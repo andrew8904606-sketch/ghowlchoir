@@ -51,7 +51,7 @@ test("summary observations supply a new venue clue for a subsequent ReAct search
   });
   assert.equal(result.status,"completed");
   assert.deepEqual(result.items.map(i=>i.id),["F07"]);
-  assert.equal(trace.filter(p=>p==="查找资料索引").length,3);
+  assert.equal(trace.filter(p=>p==="查找资料索引").length,4);
 });
 test("web inspiration requires opt-in and verified internal evidence",async()=>{
   const {result}=await run("九月迎新那首提到香草的英语民歌，找清唱总谱",[
@@ -73,7 +73,7 @@ test("clarification continues with prior observations and does not repeat tools"
   const first=await run("找蓝门的布置图",[search("蓝门"),{kind:"clarify",question:"是雨天改场吗？"}]);
   assert.equal(first.result.status,"needs_input");
   const {result}=await run("对，是雨天临时改场",[
-    ctx=>{assert.equal(ctx.turns.length,2);assert.equal(ctx.observations.length,1);return search("北区学生活动中心","设备布置");},compose
+    ctx=>{assert.equal(ctx.turns.length,2);assert.equal(ctx.observations.length,3);return search("北区学生活动中心","设备布置");},compose
   ],draft("F07","键盘电源"),{previous:first.result.checkpoint});
   assert.equal(result.status,"completed");
   assert.equal(result.items[0].id,"F07");
@@ -127,4 +127,29 @@ test("search reuses the summary model and keeps web credentials separate",async(
   assert.equal(calls[1].body.query,"public clue");
   assert.doesNotMatch(JSON.stringify(calls[1]),/内部描述|summary-key/);
   assert.equal(searchAgentProvider({}),null);
+});
+
+test("direct queries return verified static hits without a model decision",async()=>{
+  for(const [query,expected] of [["重复核销",["F15"]],["曲谱目录",["F17","F18"]]]) {
+    const result=await searchAgent({resources,query,provider:{model:()=>assert.fail("literal hits must not be expanded")},
+      verifyResource:id=>byId.get(id)});
+    assert.equal(result.status,"completed");
+    assert.deepEqual(result.items.map(i=>i.id),expected);
+  }
+});
+test("a missing original query is searched again before asking the user",async()=>{
+  const {result}=await run("雨天那次的图",[
+    {kind:"clarify",question:"哪一年？"},
+    ctx=>{assert.match(ctx.nextStep,/内部查询/);return search("蓝门","布置");},
+    compose
+  ],draft("F07","键盘电源"));
+  assert.equal(result.items[0].id,"F07");
+});
+
+test("an explicit MIDI-only requirement cannot return MP3 as confirmed",async()=>{
+  const {result}=await run("必须是可编辑的 MIDI，找夜航男低声部",[
+    search("夜航"),compose
+  ],draft("F23","练习录音"));
+  assert.deepEqual(result.items,[]);
+  assert.equal(result.status,"partial");
 });

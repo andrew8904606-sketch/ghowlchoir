@@ -23,10 +23,15 @@ for(const [i,[name,query]] of cases.entries()) {
   if(pick && Number(pick)!==i+1) continue;
   const expected=gold[i], start=Date.now();
   let webCalls=0, modelCalls=0;
-  const modelErrors=[];
+  const modelErrors=[], trace=[];
   const provider={async model(stage,context,signal){
     modelCalls++;
-    try { return await model.model(stage,context,signal); }
+    try {
+      const output=await model.model(stage,context,signal);
+      trace.push({stage,observed:context.observations.map(o=>({number:o.number,action:o.action,status:o.status,ids:(o.files??[]).map(r=>r.id)})),
+        output});
+      return output;
+    }
     catch (error) {
       const code=error?.code;
       modelErrors.push({stage,code:typeof code==="string"&&/^[A-Z_]+$/.test(code)?code:error instanceof SyntaxError?"INVALID_JSON":"MODEL_REQUEST_FAILED"});
@@ -47,5 +52,5 @@ for(const [i,[name,query]] of cases.entries()) {
   console.log(JSON.stringify({case:i+1,name,status:result.status,code:result.code,expected,
     staticIds:searchResources(resources,query).map(r=>r.resource.id),matched,
     tentative:result.items.filter(x=>x.tentative).map(x=>x.id),missing:result.missing,question:result.question,
-    exact:needsReview?null:exact,webCalls,modelCalls,modelErrors,ms:Date.now()-start}));
+    exact:needsReview?null:exact,webCalls,modelCalls,modelErrors,trace,ms:Date.now()-start}));
 }
