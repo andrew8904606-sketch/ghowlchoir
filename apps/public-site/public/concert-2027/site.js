@@ -37,7 +37,7 @@ function illustration(mode, name, width, height) {
   image.alt = '';
   image.width = width * 2;
   image.height = height * 2;
-  image.decoding = name === 'hero' ? 'sync' : 'async';
+  image.decoding = 'async';
   return image;
 }
 
@@ -104,19 +104,33 @@ function score(mode, {lanes, images}) {
   return section;
 }
 
-function render() {
-  const mode = compact.matches ? 'mobile' : 'desktop';
-  const layout = design[mode];
-  const {hero, footer, nav, links} = layout.page;
-  const frame = create('div', 'layout layout-' + mode);
-  frame.style.setProperty('--design-width', layout.width);
-
+function makeCover(mode) {
   const cover = create('header', 'cover');
-  cover.append(
-    create('h1', 'sr-only', '音有爱 · 2027 新年音乐会'),
-    create('p', 'sr-only', '中山大学东校园合唱团与交响乐团。12 月 19 日，周六 19:30，化学材料综合楼 B101。'),
-    illustration(mode, 'hero', layout.width, hero),
-  );
+  const intro = create('div', 'cover-intro');
+  const brand = create('p', 'cover-brand', '中山大学 · 东校园');
+  const ensembles = create('p', 'cover-ensembles', '合唱团 × 交响乐团');
+  const headline = create('h1', 'cover-title');
+  headline.append(create('span', 'sr-only', '音有爱 · '), '2027 新年音乐会');
+
+  const ticket = create('div', 'cover-ticket');
+  const when = create('p', 'cover-date');
+  const time = create('time', '', '12.19');
+  time.dateTime = '2026-12-19T19:30:00+08:00';
+  when.append(time, create('span', '', '周六 · 19:30'));
+  ticket.append(when, create('p', 'cover-venue', '中山大学东校园化学材料综合楼 B101'));
+
+  const programme = create('a', 'cover-link', '节目单 ↓');
+  programme.href = '#programme';
+  intro.append(brand, ensembles, headline, ticket, programme);
+
+  const poster = create('img', 'cover-poster');
+  poster.src = `./assets/${mode}-poster.webp`;
+  poster.alt = '「音有爱」音乐会原海报。指挥挥出的彩带里有中大牌坊、星空下的双人舞、合唱团、龙猫和乐器。';
+  poster.width = mode === 'mobile' ? 1000 : 1680;
+  poster.height = mode === 'mobile' ? 1414 : 2376;
+  poster.fetchPriority = 'high';
+  cover.append(intro, poster);
+
   const qr = create('img', 'consultation-qr');
   qr.src = './assets/consultation-qr.png';
   qr.alt = '音有爱新年音乐会观众咨询群微信二维码';
@@ -130,7 +144,16 @@ function render() {
   );
   consultation.append(qr, caption);
   cover.append(consultation);
-  if (nav) cover.append(hotspot('#programme', '查看节目单', nav));
+  return cover;
+}
+
+function render() {
+  const mode = compact.matches ? 'mobile' : 'desktop';
+  const layout = design[mode];
+  const {footer, links} = layout.page;
+  const frame = create('div', 'layout layout-' + mode);
+  frame.style.setProperty('--design-width', layout.width);
+  const cover = makeCover(mode);
 
   const closing = create('footer', 'closing');
   closing.append(
@@ -142,7 +165,13 @@ function render() {
   for (const {title, bvid, box} of links) {
     closing.append(hotspot(`https://www.bilibili.com/video/${bvid}/`, `在 B 站观看《${title}》`, box));
   }
-  frame.append(cover, score(mode, layout), closing);
+  frame.append(cover);
+  if (mode === 'desktop') {
+    const programmeHeading = illustration(mode, 'programme-heading', 1440, 143);
+    programmeHeading.className = 'programme-heading';
+    frame.append(programmeHeading);
+  }
+  frame.append(score(mode, layout), closing);
   root.replaceChildren(frame);
 }
 
