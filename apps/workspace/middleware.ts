@@ -8,13 +8,18 @@ const workspaceCsp = process.env.CHOIR_WORKSPACE_CSP || workspacePolicy({ NODE_E
 // EdgeOne executes framework middleware in its Edge runtime.
 // Keep middleware.ts until its adapter supports the Node-only proxy convention.
 export function middleware(request: NextRequest) {
-  const site = siteForHost(request.headers.get("host"));
+  const host = request.headers.get("host")?.toLowerCase();
+  const site = siteForHost(host);
   const pathname = request.nextUrl.pathname;
   if (site === "redirect") {
     const target = new URL("https://www.ghowlchoir.top");
     target.pathname = pathname;
     target.search = request.nextUrl.search;
     return NextResponse.redirect(target, 308);
+  }
+  if (/^\/join\/w\/[^/]+$/.test(pathname)) {
+    if (host === "www.ghowlchoir.top" || host === "www.ghowlchoir.top:443") return NextResponse.next();
+    return new NextResponse(null, { status: 404, headers: { "Cache-Control": "private, no-store" } });
   }
   if (site === "workspace") {
     const response = NextResponse.next();

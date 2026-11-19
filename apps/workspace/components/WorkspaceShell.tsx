@@ -38,13 +38,17 @@ export default function WorkspaceShell({
 }) {
   const menu = useRef<HTMLDialogElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
-  const active = path.startsWith("admin/")
+  const active = path === "admin/wechat-codes"
+    ? path
+    : path.startsWith("admin/")
     ? "admin/resources"
     : path.split("/")[0];
   const section =
     active === "admin/resources"
       ? "资料管理"
-      : active === "security"
+      : active === "admin/wechat-codes"
+        ? "微信群活码"
+        : active === "security"
         ? "账号与登录安全"
         : navigation.find((item) => item.path === active)?.label || title;
   const brand = (
@@ -80,6 +84,12 @@ export default function WorkspaceShell({
               <Icon name="folder" />
               资料管理
             </a>
+            {!review && (
+              <a href="/admin/wechat-codes" aria-current={active === "admin/wechat-codes" ? "page" : undefined}>
+                <Icon name="qr" />
+                微信群活码
+              </a>
+            )}
           </nav>
         </div>
       )}

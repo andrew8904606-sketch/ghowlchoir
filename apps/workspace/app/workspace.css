@@ -1898,3 +1898,103 @@ input::file-selector-button {
 .search-agent-panel textarea { display: block; width: 100%; min-height: 5rem; padding: .65rem; font: inherit; }
 .search-agent-web, .search-agent-actions { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .search-agent-panel article { padding-block: .8rem; border-top: 1px solid #80808055; overflow-wrap: anywhere; }
+
+.wechat-codes {
+  display: grid;
+  grid-template-columns: minmax(210px, .7fr) minmax(0, 1.7fr);
+  gap: 20px;
+  align-items: start;
+}
+.wechat-code-panel {
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.wechat-code-panel h2 {
+  font-size: 18px;
+}
+.wechat-code-panel-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.wechat-code-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.wechat-code-list button {
+  display: grid;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--surface);
+}
+.wechat-code-list button:hover,
+.wechat-code-list button[aria-pressed="true"] {
+  border-color: var(--blue-deep);
+  background: #f0f5fc;
+}
+.wechat-code-list span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.wechat-code-fields {
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
+.wechat-code-fields label.wechat-code-toggle {
+  flex-direction: row;
+  align-items: center;
+}
+.wechat-code-fields .wechat-code-toggle input {
+  width: 18px;
+  min-height: 18px;
+  margin: 0;
+}
+.wechat-code-save, .wechat-code-share {
+  margin-top: 18px;
+}
+.wechat-code-save p {
+  margin-top: 8px;
+}
+.wechat-code-error {
+  color: #a52332;
+}
+.wechat-code-share {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.wechat-code-share > div {
+  display: grid;
+  flex: 1;
+  min-width: min(100%, 230px);
+  gap: 8px;
+}
+.wechat-code-share input {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+}
+@media (max-width: 760px) {
+  .wechat-codes, .wechat-code-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

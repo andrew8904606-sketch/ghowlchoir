@@ -9,6 +9,7 @@ const paths = {
     "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M16 3a4 4 0 0 1 0 8M22 21v-2a4 4 0 0 0-3-3.87M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
   grid: "M3 3h7v7H3Zm11 0h7v7h-7ZM3 14h7v7H3Zm11 0h7v7h-7Z",
   folder: "M3 7V4h6l3 3h9v14H3Z",
+  qr: "M3 3h6v6H3Zm12 0h6v6h-6ZM3 15h6v6H3Zm12-3v3h3m3-3v3m-9 3h3v3m3-3h3v3h-3",
   upload: "M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6",
   search: "M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z",
   menu: "M4 6h16M4 12h16M4 18h16",
