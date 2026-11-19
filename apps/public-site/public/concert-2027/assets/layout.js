@@ -1,1 +1,147 @@
-export default {"music":[{"title":"上半场","rows":[{"title":"爱乐之城天文馆星舞","type":"交响乐团"},{"title":"音有爱","type":"合唱团"},{"title":"我不知道风是在哪一个方向吹","type":"合唱团"},{"title":"风是南风","type":"合唱团"},{"title":"这是我们的故事","type":"小组唱"},{"title":"弯弯的月亮","type":"小组唱"},{"title":"泽雅集选段","type":"合唱团","parts":"月亭 · 夕烧 · 小溪 · 海岸"}]},{"title":"下半场","rows":[{"title":"卡门间奏曲第二幕","type":"交响乐团"},{"title":"歌剧魅影交响改编","type":"交响乐团"},{"title":"伴随着你","type":""},{"title":"邻居家的龙猫","type":""},{"title":"我想吃脆薯饼","type":"交响乐团"},{"title":"肖斯塔科维奇四首华尔兹（第三首）","type":"交响乐团"},{"title":"北极光","type":"小组唱"},{"title":"等你到天明","type":"小组唱"},{"title":"光亮","type":""},{"title":"为要寻一颗明星","type":""}]}],"mobile":{"width":390,"images":{"mobile-score":390,"mobile-alternate":390},"lanes":[{"width":390,"groups":[{"chapter":0,"header":["mobile-score",0,0,390,155,0],"rows":[{"opened":false,"closed":["mobile-score",0,155,390,49,0],"open":["mobile-alternate",0,0,390,113,46]},{"opened":false,"closed":["mobile-score",0,204,390,49,0],"open":["mobile-alternate",0,117,390,92,46]},{"opened":false,"closed":["mobile-score",0,253,390,49,0],"open":["mobile-alternate",0,213,390,92,46]},{"opened":false,"closed":["mobile-score",0,302,390,49,0],"open":["mobile-alternate",0,309,390,113,46]},{"opened":false,"closed":["mobile-score",0,351,390,49,0],"open":["mobile-alternate",0,426,390,92,46]},{"opened":false,"closed":["mobile-score",0,400,390,49,0],"open":["mobile-alternate",0,522,390,113,46]},{"opened":true,"closed":["mobile-alternate",0,639,390,49,0],"open":["mobile-score",0,449,390,151,44]}]},{"chapter":1,"header":["mobile-score",0,600,390,87,0],"rows":[{"opened":false,"closed":["mobile-score",0,687,390,49,0],"open":["mobile-alternate",0,692,390,113,46]},{"opened":false,"closed":["mobile-score",0,736,390,49,0],"open":["mobile-alternate",0,809,390,113,46]},{"opened":false,"closed":["mobile-score",0,785,390,49,0],"open":["mobile-alternate",0,926,390,92,46]},{"opened":false,"closed":["mobile-score",0,834,390,49,0],"open":["mobile-alternate",0,1022,390,92,46]},{"opened":false,"closed":["mobile-score",0,883,390,49,0],"open":["mobile-alternate",0,1118,390,113,46]},{"opened":false,"closed":["mobile-score",0,932,390,66,0],"open":["mobile-alternate",0,1235,390,130,63]},{"opened":false,"closed":["mobile-score",0,998,390,49,0],"open":["mobile-alternate",0,1369,390,113,46]},{"opened":false,"closed":["mobile-score",0,1047,390,49,0],"open":["mobile-alternate",0,1486,390,92,46]},{"opened":false,"closed":["mobile-score",0,1096,390,49,0],"open":["mobile-alternate",0,1582,390,92,46]},{"opened":false,"closed":["mobile-score",0,1145,390,49,0],"open":["mobile-alternate",0,1678,390,92,46]}]}]}],"page":{"hero":706,"footer":642,"links":[{"title":"想要遇见你","bvid":"BV18T7K6CEV7","box":[23,413,332,94]},{"title":"星河行旅","bvid":"BV1cHMx6YE2G","box":[34,517,332,94]}]}},"desktop":{"width":1440,"images":{"desktop-score":1440,"desktop-alternate":1440},"lanes":[{"width":688,"groups":[{"chapter":0,"header":["desktop-score",0,0,688,54,0],"rows":[{"opened":true,"closed":["desktop-alternate",0,0,688,51,0],"open":["desktop-score",0,54,688,104,47]},{"opened":false,"closed":["desktop-score",0,158,688,51,0],"open":["desktop-alternate",0,55,688,104,47]},{"opened":false,"closed":["desktop-score",0,209,688,51,0],"open":["desktop-alternate",0,163,688,104,47]},{"opened":false,"closed":["desktop-score",0,260,688,51,0],"open":["desktop-alternate",0,271,688,104,47]},{"opened":false,"closed":["desktop-score",0,311,688,51,0],"open":["desktop-alternate",0,379,688,104,47]},{"opened":false,"closed":["desktop-score",0,362,688,51,0],"open":["desktop-alternate",0,487,688,104,47]},{"opened":false,"closed":["desktop-score",0,413,688,73,0],"open":["desktop-alternate",0,595,688,126,69]}]}]},{"width":752,"groups":[{"chapter":1,"header":["desktop-score",688,0,752,130,0],"rows":[{"opened":false,"closed":["desktop-score",688,130,752,51,0],"open":["desktop-alternate",688,725,752,104,47]},{"opened":true,"closed":["desktop-alternate",688,833,752,51,0],"open":["desktop-score",688,181,752,104,47]},{"opened":false,"closed":["desktop-score",688,285,752,51,0],"open":["desktop-alternate",688,888,752,104,47]},{"opened":false,"closed":["desktop-score",688,336,752,51,0],"open":["desktop-alternate",688,996,752,104,47]},{"opened":false,"closed":["desktop-score",688,387,752,51,0],"open":["desktop-alternate",688,1104,752,104,47]},{"opened":false,"closed":["desktop-score",688,438,752,51,0],"open":["desktop-alternate",688,1212,752,104,47]},{"opened":false,"closed":["desktop-score",688,489,752,51,0],"open":["desktop-alternate",688,1320,752,104,47]},{"opened":false,"closed":["desktop-score",688,540,752,51,0],"open":["desktop-alternate",688,1428,752,104,47]},{"opened":false,"closed":["desktop-score",688,591,752,51,0],"open":["desktop-alternate",688,1536,752,104,47]},{"opened":false,"closed":["desktop-score",688,642,752,51,0],"open":["desktop-alternate",688,1644,752,104,47]}]}]}],"page":{"hero":928,"footer":617,"nav":[1096,28,150,58],"links":[{"title":"想要遇见你","bvid":"BV18T7K6CEV7","box":[90,435,583,122]},{"title":"星河行旅","bvid":"BV1cHMx6YE2G","box":[736,452,583,122]}]}}};
+export default {
+  "music": [
+    {
+      "title": "上半场",
+      "rows": [
+        {
+          "title": "爱乐之城天文馆星舞",
+          "type": "交响乐团"
+        },
+        {
+          "title": "音有爱",
+          "type": "合唱团"
+        },
+        {
+          "title": "我不知道风是在哪一个方向吹",
+          "type": "合唱团"
+        },
+        {
+          "title": "风是南风",
+          "type": "合唱团"
+        },
+        {
+          "title": "这是我们的故事",
+          "type": "小组唱"
+        },
+        {
+          "title": "弯弯的月亮",
+          "type": "小组唱"
+        },
+        {
+          "title": "泽雅集选段",
+          "type": "合唱团",
+          "parts": "月亭 · 夕烧 · 小溪 · 海岸"
+        }
+      ]
+    },
+    {
+      "title": "下半场",
+      "rows": [
+        {
+          "title": "卡门间奏曲第二幕",
+          "type": "交响乐团"
+        },
+        {
+          "title": "歌剧魅影交响改编",
+          "type": "交响乐团"
+        },
+        {
+          "title": "伴随着你",
+          "type": ""
+        },
+        {
+          "title": "邻居家的龙猫",
+          "type": ""
+        },
+        {
+          "title": "我想吃脆薯饼",
+          "type": "交响乐团"
+        },
+        {
+          "title": "肖斯塔科维奇四首华尔兹（第三首）",
+          "type": "交响乐团"
+        },
+        {
+          "title": "北极光",
+          "type": "小组唱"
+        },
+        {
+          "title": "等你到天明",
+          "type": "小组唱"
+        },
+        {
+          "title": "光亮",
+          "type": ""
+        },
+        {
+          "title": "为要寻一颗明星",
+          "type": ""
+        }
+      ]
+    }
+  ],
+  "mobile": {
+    "width": 390,
+    "page": {
+      "hero": 706,
+      "footer": 642,
+      "links": [
+        {
+          "title": "想要遇见你",
+          "bvid": "BV18T7K6CEV7",
+          "box": [
+            23,
+            413,
+            332,
+            94
+          ]
+        },
+        {
+          "title": "星河行旅",
+          "bvid": "BV1cHMx6YE2G",
+          "box": [
+            34,
+            517,
+            332,
+            94
+          ]
+        }
+      ]
+    }
+  },
+  "desktop": {
+    "width": 1440,
+    "page": {
+      "hero": 795,
+      "footer": 617,
+      "nav": [
+        1096,
+        28,
+        150,
+        58
+      ],
+      "links": [
+        {
+          "title": "想要遇见你",
+          "bvid": "BV18T7K6CEV7",
+          "box": [
+            90,
+            435,
+            583,
+            122
+          ]
+        },
+        {
+          "title": "星河行旅",
+          "bvid": "BV1cHMx6YE2G",
+          "box": [
+            736,
+            452,
+            583,
+            122
+          ]
+        }
+      ]
+    }
+  }
+};

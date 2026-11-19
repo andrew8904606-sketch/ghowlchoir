@@ -1,24 +1,13 @@
 import design from './assets/layout.js';
-import notes from './programme-notes.js';
 
 const root = document.getElementById('concert');
 const compact = window.matchMedia('(max-width: 767px)');
-const selections = { mobile: new Map(), desktop: new Map() };
 
 function create(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
   if (text) node.textContent = text;
   return node;
-}
-
-function useInk(node, [sprite, x, y, , height], images, top = 0, length = height) {
-  node.classList.add('ink');
-  node.style.setProperty('--sprite', `url("./assets/${sprite}.webp")`);
-  node.style.setProperty('--sprite-width', images[sprite]);
-  node.style.setProperty('--x', x);
-  node.style.setProperty('--y', y + top);
-  node.style.setProperty('--height', length);
 }
 
 function hotspot(path, label, [left, top, width, height]) {
@@ -41,66 +30,40 @@ function illustration(mode, name, width, height) {
   return image;
 }
 
-function track(mode, images, item, states, id) {
-  const block = create('div');
-  const button = create('button');
-  button.type = 'button';
-  button.id = 'track-' + id;
-  button.setAttribute('aria-controls', 'intro-' + id);
-  button.append(create('span', 'sr-only', item.type ? `${item.title}，${item.type}` : item.title));
-  const panel = create('div', 'programme-note');
-  panel.id = 'intro-' + id;
-  const note = notes[item.title];
-  if (item.parts && mode === 'mobile') {
-    panel.append(create('p', 'note-parts', item.parts));
-  }
-  panel.append(create('p', '', note.text));
-  block.append(button, panel);
-
-  const setExpanded = expanded => {
-    const appearance = expanded ? states.open : states.closed;
-    const [, , , , height, split] = appearance;
-    useInk(button, appearance, images, 0, expanded ? split : height);
-    panel.classList.toggle('concealed', !expanded);
-    button.setAttribute('aria-expanded', String(expanded));
-  };
-
-  setExpanded(selections[mode].get(id) ?? states.opened);
-  button.addEventListener('click', () => {
-    const expanded = button.getAttribute('aria-expanded') === 'false';
-    selections[mode].set(id, expanded);
-    setExpanded(expanded);
-  });
-  return block;
-}
-
-function score(mode, {lanes, images}) {
+function score() {
   const section = create('section', 'score');
   section.id = 'programme';
   section.setAttribute('aria-labelledby', 'programme-title');
-  const title = create('h2', 'sr-only', '节目单');
+  const title = create('h2', 'score-title', '节目单');
   title.id = 'programme-title';
-  section.append(title);
+  const groups = create('div', 'score-groups');
+  let start = 1;
 
-  for (const {width, groups} of lanes) {
-    const lane = create('div', 'lane');
-    lane.style.setProperty('--width', width);
-    for (const {chapter, header, rows} of groups) {
-      const {title, rows: titles} = design.music[chapter];
-      const heading = create('h3');
-      heading.style.margin = '0';
-      heading.append(create('span', 'sr-only', title));
-      useInk(heading, header, images);
-      const group = create('div');
-      group.append(heading);
-      rows.forEach((states, index) => {
-        group.append(track(mode, images, titles[index], states, `${chapter}-${index}`));
-      });
-      lane.append(group);
+  for (const {title, rows} of design.music) {
+    const group = create('section', 'score-group');
+    group.append(create('h3', '', title));
+    const pieces = create('ol', 'score-list');
+    pieces.start = start;
+    for (const {title, type, parts} of rows) {
+      const row = create('li', 'score-row');
+      const piece = create('div', 'score-piece');
+      piece.append(create('span', '', title));
+      if (parts) piece.append(create('small', 'score-parts', parts));
+      row.append(piece);
+      if (type) row.append(create('span', 'score-type', type));
+      pieces.append(row);
     }
-    section.append(lane);
+    start += rows.length;
+    group.append(pieces);
+    groups.append(group);
   }
-  section.append(create('h3', 'hidden-tracks', '隐藏曲目'));
+
+  const encore = create('aside', 'score-encore');
+  encore.append(
+    create('h3', '', '还有安可'),
+    create('p', '', '曲目留到现场揭晓。'),
+  );
+  section.append(title, groups, encore);
   return section;
 }
 
@@ -142,7 +105,7 @@ function render() {
   for (const {title, bvid, box} of links) {
     closing.append(hotspot(`https://www.bilibili.com/video/${bvid}/`, `在 B 站观看《${title}》`, box));
   }
-  frame.append(cover, score(mode, layout), closing);
+  frame.append(cover, score(), closing);
   root.replaceChildren(frame);
 }
 
