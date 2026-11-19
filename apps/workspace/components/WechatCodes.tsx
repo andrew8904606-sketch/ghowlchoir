@@ -3,8 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import type { WechatCode } from "../lib/wechat-codes";
 
-const modes = { redirect: "直接跳转", display: "网页展示群码" } as const;
-const empty = { title: "", invite: "", mode: "redirect" as WechatCode["mode"], active: true, expires: "" };
+const empty = { title: "", invite: "", active: true, expires: "" };
 
 function localDateTime(value: string | null) {
   if (!value) return "";
@@ -42,7 +41,7 @@ export default function WechatCodes({ initialCodes, publicOrigin }: {
     if (selected !== (code?.id ?? "")) setQr("");
     setSelected(code?.id ?? "");
     setCreateId("");
-    setForm(code ? { title: code.title, invite: code.invite, mode: code.mode, active: code.active,
+    setForm(code ? { title: code.title, invite: code.invite, active: code.active,
       expires: localDateTime(code.expires) } : empty);
     setMessage("");
     setError("");
@@ -115,7 +114,7 @@ export default function WechatCodes({ initialCodes, publicOrigin }: {
               <li key={code.id}>
                 <button type="button" aria-pressed={selected === code.id} disabled={busy || reading} onClick={() => edit(code)}>
                   <strong>{code.title}</strong>
-                  <span>{modes[code.mode]} · {code.active ? "已启用" : "已暂停"}</span>
+                  <span>{code.active ? "已启用" : "已暂停"}</span>
                 </button>
               </li>
             ))}
@@ -139,18 +138,10 @@ export default function WechatCodes({ initialCodes, publicOrigin }: {
                 if (file) void readImage(file);
               }} />
             </label>
-            <label>打开方式
-              <select value={form.mode} onChange={(event) => setForm({ ...form, mode: event.target.value === "display" ? "display" : "redirect" })}>
-                <option value="redirect">直接跳转（待微信实测）</option>
-                <option value="display">网页展示群码</option>
-              </select>
-            </label>
             <label>群邀请失效时间（可选）
               <input type="datetime-local" value={form.expires} onChange={(event) => setForm({ ...form, expires: event.target.value })} />
             </label>
-            <p className="muted wide-field">
-              {form.mode === "redirect" ? "扫码后直接跳到微信邀请链接。请用未入群的微信号验证是否出现「加入群聊」。" : "扫码打开网页，再长按页面上的群二维码。"}
-            </p>
+            <p className="muted wide-field">扫码打开网页，再长按页面上的群二维码。</p>
             <label className="wechat-code-toggle wide-field">
               <input type="checkbox" checked={form.active} onChange={(event) => setForm({ ...form, active: event.target.checked })} />
               启用活码

@@ -33,14 +33,14 @@ export async function getWechatCode(id: string): Promise<WechatCode | null> {
 }
 
 export async function saveWechatCode(input: Record<string, unknown>, create: boolean): Promise<WechatCode> {
-  const { id, mode, active } = input;
+  const { id, active } = input;
   const title = typeof input.title === "string" ? input.title.trim() : "";
   const invite = typeof input.invite === "string" && input.invite.length <= 2048
     ? URL.parse(input.invite.trim())
     : null;
   const expiration = typeof input.expires === "string" ? Date.parse(input.expires) : NaN;
   if (typeof id !== "string" || !wechatCodeId.test(id) || !title || title.length > 80 ||
-    !["redirect", "display"].includes(String(mode)) || typeof active !== "boolean" ||
+    typeof active !== "boolean" ||
     (input.expires !== null && !Number.isFinite(expiration))) {
     throw new AccessError("WECHAT_CODE_INVALID", 400);
   }
@@ -55,7 +55,7 @@ export async function saveWechatCode(input: Record<string, unknown>, create: boo
   if (!create && !previous) throw new AccessError("NOT_FOUND", 404);
 
   const code: WechatCode = {
-    id, title, invite: invite.href, mode: mode === "display" ? "display" : "redirect", active,
+    id, title, invite: invite.href, mode: "display", active,
     expires: Number.isFinite(expiration) ? new Date(expiration).toISOString() : null,
     updatedAt: new Date().toISOString(),
   };
