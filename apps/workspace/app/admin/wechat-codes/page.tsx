@@ -23,7 +23,7 @@ export default async function WechatCodesPage() {
       title="微信群活码"
       description="创建可重复使用的入群二维码。群邀请更新后，已发布的活码可以继续使用。"
     >
-      <WechatCodes initialCodes={await listWechatCodes()} publicOrigin="https://www.ghowlchoir.top" />
+      <WechatCodes initialCodes={await listWechatCodes()} initialTime={Date.now()} publicOrigin="https://www.ghowlchoir.top" />
     </WorkspaceShell>
   );
 }

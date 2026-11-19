@@ -23,6 +23,7 @@ const messages: Record<string, string> = {
   LOGIN_FAILED: "账号、邮箱或密码不正确，或账号已失效。",
   INVALID_INPUT: "请核对资料信息和文件。",
   WECHAT_CODE_INVALID: "请核对活码名称和失效时间。",
+  WECHAT_CODE_DELETED: "这条活码已删除，请刷新列表。",
   WECHAT_INVITE_INVALID: "请使用微信生成的普通群邀请链接或群二维码。",
   INVALID_PDF: "预览需要有效的PDF文件（最大4MB）。",
   FILE_TOO_LARGE: "文件超过当前操作允许的大小，请核对传输方式。",

@@ -1973,6 +1973,12 @@ input::file-selector-button {
 .wechat-code-error {
   color: #a52332;
 }
+.wechat-code-delete {
+  color: #a52332;
+}
+.wechat-code-delete:hover:not(:disabled) {
+  background: #fff2f3;
+}
 .wechat-code-share {
   display: flex;
   align-items: center;
