@@ -89,7 +89,7 @@ function render() {
   const caption = create('figcaption');
   caption.append(
     create('strong', '', '演出咨询群'),
-    create('span', '', '11 月 25 日前有效'),
+    create('span', '', '微信内长按识别'),
   );
   consultation.append(qr, caption);
   cover.append(consultation);
