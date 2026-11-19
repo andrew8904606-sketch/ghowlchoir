@@ -47,11 +47,11 @@ export default {
         },
         {
           "title": "伴随着你",
-          "type": ""
+          "type": "合唱团"
         },
         {
           "title": "邻居家的龙猫",
-          "type": ""
+          "type": "合唱团"
         },
         {
           "title": "我想吃脆薯饼",
@@ -71,11 +71,11 @@ export default {
         },
         {
           "title": "光亮",
-          "type": ""
+          "type": "合唱团"
         },
         {
           "title": "为要寻一颗明星",
-          "type": ""
+          "type": "合唱团"
         }
       ]
     }
