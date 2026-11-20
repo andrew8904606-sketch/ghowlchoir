@@ -1,6 +1,8 @@
 import { repository } from "./repository.mjs";
 import type { Actor } from "./session";
 import { resourceAllowed, AccessError } from "./policy.mjs";
+import { readLibraryIndex } from "./library-index.mjs";
+import { store } from "./store.mjs";
 import { summaryRevision } from "./resource-summary.mjs";
 export type Resource = {
   id: string;
@@ -98,17 +100,21 @@ export const samples: Resource[] = [
   },
 ];
 export async function resourcesFor(actor: Actor): Promise<Resource[]> {
-  const rows: Resource[] =
-    actor.mode === "review"
-      ? reviewResources(actor)
-      : await repository().list();
-  return rows.filter((r) => resourceAllowed(actor, r, "metadata"));
+  const rows = actor.mode === "review"
+    ? reviewResources(actor)
+    : await readLibraryIndex(store(), repository());
+  return (rows as Resource[]).filter(row => resourceAllowed(actor, row, "metadata"));
 }
-export async function getResource(actor: Actor, id: string): Promise<Resource> {
+
+export async function getResource(
+  actor: Actor,
+  id: string,
+  view: "full" | "header" | "summary" | "card" = "full",
+): Promise<Resource> {
   const r =
     actor.mode === "review"
       ? reviewResources(actor).find((r) => r.id === id)
-      : await repository().get(id);
+      : await repository().get(id, view, (resource: Resource) => resourceAllowed(actor, resource, "metadata"));
   if (!r || !resourceAllowed(actor, r, "metadata"))
     throw new AccessError("NOT_FOUND", 404);
   return r;

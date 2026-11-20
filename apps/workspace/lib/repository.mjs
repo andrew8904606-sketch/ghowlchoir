@@ -13,36 +13,49 @@ export function createRepository(s) {
     return id.toLowerCase();
   };
   return {
-    async get(id) {
+    /** @param {((resource: import("./resources").Resource) => boolean) | null} canReadPublished */
+    async get(id, view = "full", canReadPublished = null) {
       id = valid(id);
       const r = await s.get("resources/" + id);
       if (!r) return null;
-      if (r.storageKey && await s.get(missingKey(id, r.storageKey))) return null;
+      const [missing, withdrawn, ready] = await Promise.all([
+        r.storageKey ? s.get(missingKey(id, r.storageKey)) : null,
+        s.get("withdrawals/" + id),
+        s.get("ready/" + id),
+      ]);
+      if (missing || withdrawn?.deleted) return null;
+      if ((view !== "full" || canReadPublished) && (withdrawn || r.sourceMissing || !ready)) return null;
+      if (canReadPublished && !canReadPublished({ ...r, status: "published" })) return null;
+      delete r.generationInitial;
+      if (view === "header") return { ...r, status: "published" };
+      const includeKeywords = view !== "summary";
+      const [result, summaryEdit, edits] = await Promise.all([
+        r.documentVersion ? s.get("document-results/" + r.documentVersion) : null,
+        s.get("summary-edits/" + id),
+        includeKeywords
+          ? s.list("keyword-edits/" + id).then(keys => Promise.all(keys.map(key => s.get(key))))
+          : [],
+      ]);
       if (r.documentVersion) {
-        const result = await s.get("document-results/" + r.documentVersion);
         if (result && (!result.state || result.state === "complete") && typeof result.summary === "string" && Array.isArray(result.automaticKeywords) && result.resourceId === r.id && result.sourceSha256 === r.sha256) {
           r.summary = result.summary; r.automaticKeywords = result.automaticKeywords;
           if(result.summarySource){r.summarySource=result.summarySource;r.summaryReviewRequired=result.summaryReviewRequired===true;}
-          if(result.scoreSearchResult)r.scoreSearchResult=result.scoreSearchResult;
+          if(view==="full"&&result.scoreSearchResult)r.scoreSearchResult=result.scoreSearchResult;
           r.generation = { state:"complete", readingIssues:result.readingIssues,...(result.scoreSearchResult?{scoreOutcome:result.scoreSearchResult.status}:{}) };
-        } else {
+        } else if (view === "full") {
           const job = await s.get("document-jobs/" + r.documentVersion);
           r.generation = job?.resourceId === r.id ? {state:generationActive(job.state) && job.deadline<Date.now()?"interrupted":job.state,
             code:job.code,method:job.method,updated:job.updated,sections:job.sections,tables:job.tables,textBytes:job.textBytes,searchPhase:job.searchPhase} : {state:"waiting_file",...(r.category==="score"?{method:"score-search"}:{})};
         }
       }
-      delete r.generationInitial;
-      const summaryEdit=await s.get("summary-edits/"+id);
       if(summaryEdit?.binding===summaryBinding(r)){r.summary=summaryEdit.summary;r.summaryRevision=summaryEdit.revision;}
       r.summaryRevision=summaryRevision(r);
-      const edits = await Promise.all((await s.list("keyword-edits/" + id)).map(k => s.get(k)));
-      r.keywordItems = effectiveKeywords(r, edits.filter(Boolean));
-      r.keywords = r.keywordItems.map(w => w.value);
-      const withdrawn = await s.get("withdrawals/" + id);
-      if (withdrawn?.deleted) return null;
+      if (includeKeywords) {
+        r.keywordItems = effectiveKeywords(r, edits.filter(Boolean));
+        r.keywords = r.keywordItems.map(word => word.value);
+      }
       if (withdrawn) return { ...r, status: "withdrawn" };
       if (r.sourceMissing) return { ...r, status: "source-missing", previewCurrent: false };
-      const ready = await s.get("ready/" + id);
       if (ready)
         return {
           ...r,
@@ -57,14 +70,14 @@ export function createRepository(s) {
         uploadState: (await s.get("failures/" + id)) ? "failed" : "pending",
       };
     },
-    async list() {
+    async list(view = "full") {
       const keys = await s.list("resources");
       const rows = [];
       for (let i = 0; i < keys.length; i += 25) {
         const batch = await Promise.all(
           keys
             .slice(i, i + 25)
-            .map((k) => this.get(k.slice("resources/".length))),
+            .map((k) => this.get(k.slice("resources/".length), view)),
         );
         rows.push(...batch.filter(Boolean));
       }

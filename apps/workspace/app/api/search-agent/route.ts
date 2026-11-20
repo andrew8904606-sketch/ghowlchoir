@@ -44,7 +44,7 @@ export async function POST(request: Request) {
           const resources = await resourcesFor(actor);
           const result = await searchAgent({
             resources, query, previous, provider, signal, allowWeb: input.allowWeb === true && actor.mode === "live",
-            verifyResource: (id: string) => getResource(actor, id),
+            verifyResource: (id: string) => getResource(actor, id, "card"),
             onProgress: (event: { phase: string }) => send({ type: "progress", ...event }),
           });
           if (!result) throw new Error("Missing search result");

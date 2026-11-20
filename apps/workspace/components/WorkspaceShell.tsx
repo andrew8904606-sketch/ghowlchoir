@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRef, type ReactNode } from "react";
 import Icon, { type IconName } from "./Icon";
 import Logout from "./Logout";
@@ -63,32 +64,36 @@ export default function WorkspaceShell({
     <>
       <nav aria-label="工作区导航">
         {navigation.map((item) => (
-          <a
+          <Link
+            prefetch={false}
             href={`/${item.path}`}
             key={item.path}
+            onClick={() => menu.current?.close()}
             aria-current={active === item.path ? "page" : undefined}
           >
             <Icon name={item.icon} />
             {item.label}
-          </a>
+          </Link>
         ))}
       </nav>
       {admin && (
         <div className="management-nav">
           <p className="sidebar-label">管理</p>
           <nav aria-label="管理导航">
-            <a
+            <Link
+              prefetch={false}
+              onClick={() => menu.current?.close()}
               href="/admin/resources"
               aria-current={active === "admin/resources" ? "page" : undefined}
             >
               <Icon name="folder" />
               资料管理
-            </a>
+            </Link>
             {!review && (
-              <a href="/admin/wechat-codes" aria-current={active === "admin/wechat-codes" ? "page" : undefined}>
+              <Link prefetch={false} onClick={() => menu.current?.close()} href="/admin/wechat-codes" aria-current={active === "admin/wechat-codes" ? "page" : undefined}>
                 <Icon name="qr" />
                 微信群活码
-              </a>
+              </Link>
             )}
           </nav>
         </div>
@@ -187,16 +192,18 @@ export default function WorkspaceShell({
       </div>
       <nav className="mobile-bottom-nav" aria-label="快捷导航">
         {navigation.map((item) => (
-          <a
+          <Link
+            prefetch={false}
             href={`/${item.path}`}
             key={item.path}
+            onClick={() => menu.current?.close()}
             aria-current={active === item.path ? "page" : undefined}
           >
             <span>
               <Icon name={item.icon} />
             </span>
             {item.short}
-          </a>
+          </Link>
         ))}
       </nav>
     </div>

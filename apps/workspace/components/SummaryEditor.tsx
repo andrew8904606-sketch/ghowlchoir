@@ -3,10 +3,28 @@ import { useEffect, useRef, useState } from "react";
 import type { Resource } from "../lib/resources";
 import { responseFeedback } from "../lib/file-feedback.mjs";
 import ScoreSearchPanel from "./ScoreSearchPanel";
-export default function SummaryEditor({resource,onSaved,onDirtyChange,onBusyChange}:{resource:Resource;onSaved?:(resource:Resource)=>void;onDirtyChange?:(dirty:boolean)=>void;onBusyChange?:(busy:boolean)=>void}) {
+type Summary = Pick<Resource, "id" | "category" | "summary" | "summaryRevision" | "summaryReviewRequired" | "documentVersion">;
+
+export default function SummaryEditor({resource,deferScoreDetails=false,onSaved,onDirtyChange,onBusyChange}:{resource:Summary;deferScoreDetails?:boolean;onSaved?:(resource:Resource)=>void;onDirtyChange?:(dirty:boolean)=>void;onBusyChange?:(busy:boolean)=>void}) {
   const [item,setItem]=useState(resource),[editing,setEditing]=useState(false),[value,setValue]=useState(resource.summary||""),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const saving=useRef(false),input=useRef<HTMLTextAreaElement>(null);
   const [searchBusy,setSearchBusy]=useState(false);
+  const [scoreDetail, setScoreDetail] = useState<Resource | null>(null);
+  const [detailBusy, setDetailBusy] = useState(false);
+  async function loadScoreDetail() {
+    setDetailBusy(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/resources/${encodeURIComponent(item.id)}`);
+      if (!response.ok) throw new Error("DETAIL_UNAVAILABLE");
+      const { item: detail } = await response.json() as { item: Resource };
+      setScoreDetail(detail);
+    } catch {
+      setError("曲谱检索详情暂时无法加载，请重试。");
+    } finally {
+      setDetailBusy(false);
+    }
+  }
   const dirty=editing&&value!==(item.summary||"");
   useEffect(()=>{onDirtyChange?.(dirty);},[dirty,onDirtyChange]);
   useEffect(()=>{onBusyChange?.(busy||searchBusy);},[busy,searchBusy,onBusyChange]);
@@ -37,7 +55,15 @@ export default function SummaryEditor({resource,onSaved,onDirtyChange,onBusyChan
         <button type="button" className="small-button" disabled={busy} onClick={()=>{if(dirty&&!window.confirm("放弃这份摘要尚未保存的修改吗？"))return;setEditing(false);setError("");}}>取消</button>
       </div></div>
     </form>:<p className="summary-content">{item.summary||"暂无摘要，可点击“编辑摘要”补充。"}</p>}
-    {item.category==="score"&&!editing&&<ScoreSearchPanel resource={item} onBusyChange={setSearchBusy} onUpdated={updated=>{setItem(updated);setValue(updated.summary||"");onSaved?.(updated);}}/>}
+    {item.category==="score"&&!editing&&(
+      deferScoreDetails && !scoreDetail
+        ? <button type="button" className="text-button" disabled={detailBusy} onClick={() => void loadScoreDetail()}>
+            {detailBusy ? "正在加载曲谱检索详情…" : "查看曲谱检索详情"}
+          </button>
+        : <ScoreSearchPanel resource={scoreDetail ?? item as Resource} onBusyChange={setSearchBusy} onUpdated={updated=>{
+            setItem(updated);setScoreDetail(updated);setValue(updated.summary||"");onSaved?.(updated);
+          }}/>
+    )}
     {error&&<p className="form-error" role="alert">{error}</p>}
   </section>;
 }

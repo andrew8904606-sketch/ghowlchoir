@@ -22,7 +22,7 @@ async function handle(request: Request, { params }: { params: Promise<{ id: stri
     rateLimit(`file:${actor.id}`, 120);
     const { id, action } = await params;
     if (action !== "download") throw new AccessError("ACCESS_DENIED", 403);
-    const resource = await getResource(actor, id);
+    const resource = await getResource(actor, id, "header");
     if (authorization && resource.storageProvider !== "cos") {
       // Samples and unmigrated originals keep their existing native path; no extra original read.
       return Response.json({ url: `/api/resources/${encodeURIComponent(id)}/download${ticket && /^[a-f0-9-]{36}$/.test(ticket) ? `?delivery=${ticket}` : ""}` }, { headers: { "Cache-Control": "private, no-store" } });
@@ -43,7 +43,7 @@ async function handle(request: Request, { params }: { params: Promise<{ id: stri
           if (objectStore) await objectStore.confirmBucket(actor);
           else await createDav(process.env).confirmRoot(actor);
           const current = await requireOfficer(request.headers);
-          await getResource(current, id);
+          await getResource(current, id, "header");
           try { await repository().forgetMissing(id, resource.storageKey); }
           catch (cleanupError) {
             if ((cleanupError as { code?: string }).code === "FILE_CHANGED") throw cleanupError;
@@ -55,7 +55,7 @@ async function handle(request: Request, { params }: { params: Promise<{ id: stri
     }
     // Recheck access after the upstream wait, before returning any original bytes.
     const current = await requireOfficer(request.headers);
-    const latest = await getResource(current, id);
+    const latest = await getResource(current, id, "header");
     if (latest.storageKey !== resource.storageKey || latest.updated !== resource.updated) throw new AccessError("FILE_CHANGED", 409);
     if (objectStore && cosOriginal) {
       if (request.method === "HEAD") return new Response(null, { headers: {

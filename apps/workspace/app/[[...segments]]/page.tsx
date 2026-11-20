@@ -1,13 +1,17 @@
+import { Suspense } from "react";
+import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect, notFound } from "next/navigation";
 import { requireOfficer } from "../../lib/session";
-import { getResource, resourcesFor, publicMetadata } from "../../lib/resources";
+import { getResource, publicMetadata } from "../../lib/resources";
 import Library from "../../components/Library";
 import SearchAgent from "../../components/SearchAgent";
 import ResourceAdmin from "../../components/ResourceAdmin";
 import DownloadButton from "../../components/DownloadButton";
 import WorkspaceShell from "../../components/WorkspaceShell";
+import type { Actor } from "../../lib/session";
 import Icon from "../../components/Icon";
+import RecentResources from "../../components/RecentResources";
 import SummaryEditor from "../../components/SummaryEditor";
 export const dynamic = "force-dynamic";
 export default async function Workspace({
@@ -23,7 +27,6 @@ export default async function Workspace({
   }
   const { segments = [] } = await params;
   const path = segments.join("/");
-  const list = (await resourcesFor(actor)).map(publicMetadata);
   const review = actor.mode === "review";
   const showChannelProbe =
     !review && actor.admin && process.env.CHOIR_AGENT_CHANNEL_PROBE === "1";
@@ -31,10 +34,10 @@ export default async function Workspace({
   let title = "工作台",
     description = "查找资料，或上传新的文件。";
   const uploadLink = (
-    <a className="button primary upload-link" href="/admin/resources">
+    <Link className="button primary upload-link" href="/admin/resources" prefetch={false}>
       <Icon name="upload" />
       <span>上传文件</span>
-    </a>
+    </Link>
   );
   if (!path) {
     action = uploadLink;
@@ -55,35 +58,7 @@ export default async function Workspace({
             搜索
           </button>
         </form>
-        <div className="overview-strip">
-          <span>
-            全部资料 <strong>{list.length}</strong> 份
-          </span>
-          <span>
-            其中曲谱{" "}
-            <strong>{list.filter((r) => r.category === "score").length}</strong>{" "}
-            份
-          </span>
-          <span>
-            岗位与经验{" "}
-            <strong>
-              {list.filter((r) => r.category === "handbook").length}
-            </strong>{" "}
-            份
-          </span>
-        </div>
-        <div className="block-heading">
-          <h2>最近上传</h2>
-          <a className="text-button" href="/library">
-            查看全部 <Icon name="arrow" />
-          </a>
-        </div>
-        <Library
-          resources={[...list]
-            .sort((a, b) => Date.parse(b.updated) - Date.parse(a.updated))
-            .slice(0, 5)}
-          compact
-        />
+        <RecentResources />
       </>
     );
   } else if (["library", "scores", "handbook"].includes(path)) {
@@ -102,15 +77,13 @@ export default async function Workspace({
     action = uploadLink;
     body = (
       <>
-      {path === "library" && <SearchAgent />}
-      <Library
-        resources={
-          path === "handbook"
-            ? list.filter((r) => r.category === "handbook")
-            : list
-        }
-        scores={path === "scores"}
-      />
+        {path === "library" && <SearchAgent />}
+        <Library
+          key={path}
+          resources={[]}
+          paginated
+          category={path === "scores" ? "score" : path === "handbook" ? "handbook" : undefined}
+        />
       </>
     );
   } else if (
@@ -120,7 +93,7 @@ export default async function Workspace({
   ) {
     let resource;
     try {
-      resource = await getResource(actor, segments[1]);
+      resource = await getResource(actor, segments[1], "header");
     } catch {
       notFound();
     }
@@ -157,7 +130,9 @@ export default async function Workspace({
               </div>
             )}
           </dl>
-          <SummaryEditor resource={publicMetadata(resource)} />
+          <Suspense fallback={<p role="status" className="muted">正在加载文件描述…</p>}>
+            <FileSummary actor={actor} id={resource.id} />
+          </Suspense>
           <DownloadButton
             id={resource.id}
             filename={resource.filename}
@@ -210,4 +185,17 @@ export default async function Workspace({
       {body}
     </WorkspaceShell>
   );
+}
+
+async function FileSummary({ actor, id }: { actor: Actor; id: string }) {
+  try {
+    const resource = await getResource(actor, id, "summary");
+    const { id: resourceId, category, summary, summaryRevision, summaryReviewRequired, documentVersion } = publicMetadata(resource);
+    return <SummaryEditor
+      resource={{ id: resourceId, category, summary, summaryRevision, summaryReviewRequired, documentVersion }}
+      deferScoreDetails
+    />;
+  } catch {
+    return <p role="status" className="muted">文件描述暂时无法加载，请刷新页面重试。</p>;
+  }
 }

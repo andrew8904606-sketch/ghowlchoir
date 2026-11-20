@@ -5,7 +5,7 @@ import {
   randomBytes,
   randomUUID,
 } from "node:crypto";
-import { mkdir, readFile, writeFile, rename, readdir, unlink } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rename, readdir, unlink, stat } from "node:fs/promises";
 import path from "node:path";
 import { getStore } from "@edgeone/pages-blob";
 export function createStore(env = process.env) {
@@ -108,6 +108,9 @@ export function createStore(env = process.env) {
       }
     },
     async list(prefix) {
+      return (await this.entries(prefix, false)).map(blob => blob.key);
+    },
+    async entries(prefix, versioned = false) {
       safe(prefix);
       if (local) {
         const base = path.join(/* turbopackIgnore: true */ dir, prefix);
@@ -123,20 +126,24 @@ export function createStore(env = process.env) {
           for (const e of entries) {
             const f = path.join(d, e.name);
             if (e.isDirectory()) await walk(f);
-            else if (e.name.endsWith(".json"))
-              result.push(
-                path.relative(dir, f).replaceAll("\\", "/").slice(0, -5),
-              );
+            else if (e.name.endsWith(".json")) {
+              const key = path.relative(dir, f).replaceAll("\\", "/").slice(0, -5);
+              if (!versioned) result.push({ key });
+              else {
+                const info = await stat(f, { bigint: true, throwIfNoEntry: false });
+                if (info) result.push({ key, etag: `${info.ino}:${info.mtimeNs}:${info.size}` });
+              }
+            }
           }
         }
         await walk(base);
-        return result.sort();
+        return result.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
       }
       const result = await remote.list({
         prefix: prefix + "/",
         consistency: "strong",
       });
-      return result.blobs.map((b) => b.key);
+      return result.blobs;
     },
   };
 }

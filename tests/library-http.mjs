@@ -120,6 +120,7 @@ try {
   await page.getByRole("button", { name: "新增检索关键词" }).click(); await page.getByLabel("关键词", { exact: true }).fill("Never Enough"); await page.getByRole("button", { name: "确定", exact: true }).click(); await page.getByRole("button", { name: "修改关键词 Never Enough", exact: true }).waitFor();
   await page.getByLabel("搜索资料", { exact: true }).fill("Never Enough,Never Enough，音乐剧");
   await page.getByRole("button", { name: "搜索", exact: true }).click();
+  await page.locator(".file-hits").first().waitFor();
   assert.equal(await page.locator(".library-row").count(), 1); assert.match(await page.locator(".file-hits").innerText(), /命中 2 个线索/);
   const downloadEvent = page.waitForEvent("download"); await page.getByRole("button", { name: "下载 ↓", exact: true }).click();
   const download = await downloadEvent; assert.equal(download.suggestedFilename(), "Never Enough.pdf");

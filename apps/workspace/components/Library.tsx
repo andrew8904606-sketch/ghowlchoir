@@ -8,13 +8,20 @@ import DownloadButton from "./DownloadButton";
 import DeleteButton from "./DeleteButton";
 import SummaryEditor from "./SummaryEditor";
 import BatchRefresh from "./BatchRefresh";
+type Match = ReturnType<typeof searchResources<Resource>>[number];
+type LibraryPage = { items: Resource[]; hits: Match["hits"][]; total: number; query: string; file?: string; next?: string | null; reset?: boolean };
+
 type Word = NonNullable<Resource["keywordItems"]>[number];
 export default function Library({
   resources,
   scores = false,
   compact = false,
+  category,
+  paginated = false,
 }: {
   resources: Resource[];
+  category?: Resource["category"];
+  paginated?: boolean;
   scores?: boolean;
   compact?: boolean;
 }) {
@@ -46,6 +53,101 @@ export default function Library({
       "",
     ),
   );
+  const [total, setTotal] = useState(resources.length);
+  const [next, setNext] = useState<string | null>(null);
+  const failedRequest = useRef<(() => Promise<void>) | null>(null);
+  const [listBusy, setListBusy] = useState(paginated);
+  const [listError, setListError] = useState("");
+  const [detailError, setDetailError] = useState("");
+  const [detailRetry, retryDetail] = useState(0);
+  const [details, setDetails] = useState<Record<string, Resource>>({});
+  const request = useRef<AbortController | null>(null);
+  const openItem = open && details[open];
+  async function loadPage(
+    value: string,
+    options: { file?: string; selection?: boolean; after?: string } = {},
+  ) {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    setListBusy(true);
+    setListError("");
+    failedRequest.current = null;
+    const params = new URLSearchParams({ view: "cards", q: value });
+    if (options.after) params.set("after", options.after);
+    if (category) params.set("category", category);
+    if (options.file) params.set("file", options.file);
+    if (options.selection) params.set("selection", "all");
+    try {
+      const response = await fetch(`/api/resources?${params}`, { signal: controller.signal });
+      if (response.status === 401 && !controller.signal.aborted) {
+        window.location.assign("/login");
+        return;
+      }
+      if (!response.ok) throw new Error("LIST_UNAVAILABLE");
+      const result: LibraryPage = await response.json();
+      if (controller.signal.aborted) return;
+      if (options.selection) {
+        setItems(rows => {
+          const merged = new Map(rows.map(row => [row.id, row]));
+          for (const row of result.items) if (!merged.has(row.id)) merged.set(row.id, row);
+          return [...merged.values()];
+        });
+        setSelected(result.items.map(row => row.id));
+        return;
+      }
+      const replace = !options.after || result.reset;
+      setItems(rows => {
+        if (replace) return result.items;
+        const merged = new Map(rows.map(row => [row.id, row]));
+        for (const row of result.items) merged.set(row.id, row);
+        return [...merged.values()];
+      });
+      const incoming = result.items.map((resource, order) => ({ resource, order, hits: result.hits[order] }));
+      setMatches(rows => replace ? incoming : [
+        ...rows,
+        ...incoming.filter(row => !rows.some(old => old.resource.id === row.resource.id)),
+      ]);
+      setTotal(result.total);
+      setNext(result.next ?? null);
+      if (result.reset) setSelected([]);
+      if (options.file) {
+        setInput(result.query);
+        setQuery(result.query);
+        if (result.file) setOpen(result.file);
+      }
+    } catch {
+      if (!controller.signal.aborted) {
+        failedRequest.current = () => loadPage(value, options);
+        setListError("资料加载失败，请重试。");
+      }
+    } finally {
+      if (!controller.signal.aborted) setListBusy(false);
+    }
+  }
+  useEffect(() => {
+    if (!open || openItem) return;
+    const controller = new AbortController();
+    setDetailError("");
+    void fetch(`/api/resources/${encodeURIComponent(open)}`, { signal: controller.signal })
+      .then(async response => {
+        if (response.status === 401 && !controller.signal.aborted) {
+          window.location.assign("/login");
+          return;
+        }
+        if (!response.ok) throw new Error("DETAIL_UNAVAILABLE");
+        const { item } = await response.json() as { item: Resource };
+        if (!controller.signal.aborted) setDetails(current => ({ ...current, [item.id]: item }));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setDetailError("详情加载失败，请重试。");
+      });
+    return () => controller.abort();
+  }, [open, openItem, detailRetry]);
+  function updateItem(item: Resource) {
+    setItems(rows => rows.map(row => row.id === item.id ? item : row));
+    setDetails(current => ({ ...current, [item.id]: item }));
+  }
   const keywordInput = useRef<HTMLInputElement>(null),
     savingRef = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
@@ -61,7 +163,15 @@ export default function Library({
     return () => document.removeEventListener("pointerdown", dismiss);
   }, []);
   useEffect(() => {
-    const target = new URLSearchParams(window.location.search).get("file");
+    const params = new URLSearchParams(window.location.search);
+    const target = params.get("file");
+    if (paginated) {
+      const initialQuery = params.get("q") || "";
+      setInput(initialQuery);
+      setQuery(initialQuery);
+      void loadPage(initialQuery, { file: target ?? undefined });
+      return () => request.current?.abort();
+    }
     const found = resources.find((r) => r.id === target);
     const initialQuery =
       found?.filename ?? new URLSearchParams(window.location.search).get("q");
@@ -76,7 +186,7 @@ export default function Library({
         ),
       );
     }
-  }, [resources]);
+  }, [resources, paginated, category]);
   useEffect(() => {
     if (editing) keywordInput.current?.focus();
   }, [editing?.resourceId, editing?.word?.id]);
@@ -95,7 +205,14 @@ export default function Library({
     setQuery(value);
     setInput(value);
     setSelected([]);
-    setMatches(searchResources(baseline, value));
+    if (paginated) {
+      setOpen(null);
+      setDetails({});
+      setMatches([]);
+      setTotal(0);
+      setNext(null);
+      void loadPage(value);
+    } else setMatches(searchResources(baseline, value));
   }
   async function save(resourceId: string, value: string | null, word?: Word) {
     if (savingRef.current) return;
@@ -118,7 +235,7 @@ export default function Library({
         return;
       }
       const { item } = await response.json();
-      setItems((rows) => rows.map((r) => (r.id === item.id ? item : r)));
+      updateItem(item);
       setEditing(null);
       // Preserve this query's membership and rank while editing its matching keywords.
     } catch {
@@ -132,6 +249,7 @@ export default function Library({
     setItems((rows) => rows.filter((r) => r.id !== id));
     setMatches((rows) => rows.filter((row) => row.resource.id !== id));
     setSelected((ids) => ids.filter((value) => value !== id));
+    setTotal(count => Math.max(0, count - 1));
     if (open === id) {
       setOpen(null);
       setEditing(null);
@@ -188,12 +306,17 @@ export default function Library({
         >
           <div>
             <p className="result-count" role="status">
-              {selected.length
+              {listBusy && !matches.length ? "正在加载资料…" : selected.length
                 ? `已选 ${selected.length} 项`
-                : `${query ? "搜索结果" : "全部资料"} · ${matches.length} 份`}
+                : `${query ? "搜索结果" : "全部资料"} · ${paginated ? total : matches.length} 份`}
             </p>
-            <span className="selection-hint">更新任务自动排队；批量下载最多6份</span>
-            <button type="button" className="text-button" onClick={()=>{if(canLeave())setSelected(matches.map(row=>row.resource.id));}}>选择当前全部结果</button>
+            {!selected.length && <span className="selection-hint">更新任务自动排队；批量下载最多6份</span>}
+            <button type="button" className="text-button select-results" disabled={listBusy || !matches.length}
+              onClick={() => {
+                if (!canLeave()) return;
+                if (paginated && matches.length < total) void loadPage(query, { selection: true });
+                else setSelected(matches.map(row => row.resource.id));
+              }}>{selected.length ? "全选结果" : "选择当前全部结果"}</button>
           </div>
           {selected.length > 0 && (
             <div className="selection-actions">
@@ -217,7 +340,7 @@ export default function Library({
           )}
         </div>
       )}
-      {refreshItems&&<BatchRefresh resources={refreshItems} onClose={()=>setRefreshItems(null)} onUpdated={item=>setItems(rows=>rows.map(row=>row.id===item.id?item:row))}/>}
+      {refreshItems&&<BatchRefresh resources={refreshItems} onClose={()=>setRefreshItems(null)} onUpdated={updateItem}/>}
       <div
         ref={listRef}
         className={`resource-list ${compact ? "compact-list" : ""}`}
@@ -236,6 +359,7 @@ export default function Library({
           const r = itemById.get(row.resource.id);
           if (!r) return null;
           const expanded = open === r.id;
+          const detail = expanded ? details[r.id] : undefined;
           return (
             <article className="resource-row library-row" key={r.id}>
               {!compact && (
@@ -340,14 +464,20 @@ export default function Library({
                 hidden={!expanded}
                 aria-label={`${r.filename}的检索关键词`}
               >
-                {expanded&&<SummaryEditor key={`${r.id}:${summaryEpoch}`} resource={r} onDirtyChange={setSummaryDirty} onBusyChange={setSummaryBusy}
-                  onSaved={item=>setItems(rows=>rows.map(row=>row.id===item.id?item:row))}/>}
+                {expanded && !detail && (
+                  detailError
+                    ? <p role="alert">{detailError} <button type="button" className="text-button" onClick={() => retryDetail(value => value + 1)}>重试</button></p>
+                    : <p role="status" className="muted">正在加载详情…</p>
+                )}
+                {detail && <>
+                <SummaryEditor key={`${r.id}:${summaryEpoch}`} resource={detail} onDirtyChange={setSummaryDirty} onBusyChange={setSummaryBusy}
+                  onSaved={updateItem}/>
                 <h4>检索关键词</h4>
-                {!(r.keywordItems || []).length && (
+                {!(detail.keywordItems || []).length && (
                   <p className="muted">暂无关键词，可点击“＋ 添加”补充。</p>
                 )}
                 <div className="keyword-bubbles">
-                  {(r.keywordItems || []).map((word) => (
+                  {(detail.keywordItems || []).map((word) => (
                     <span className="keyword-bubble" key={word.id}>
                       <button
                         type="button"
@@ -450,12 +580,21 @@ export default function Library({
                     {error}
                   </p>
                 )}
+                </>}
               </section>
             </article>
           );
         })}
       </div>
-      {!matches.length && (
+      {listError && (
+        <p role="alert">{listError} <button type="button" className="text-button" onClick={() => void failedRequest.current?.()}>重试</button></p>
+      )}
+      {paginated && next && (
+        <button type="button" className="button secondary" disabled={listBusy} onClick={() => void loadPage(query, { after: next })}>
+          {listBusy ? "加载中…" : "加载更多资料"}
+        </button>
+      )}
+      {!matches.length && !listBusy && !listError && (
         <div className="empty">
           <Icon name={query ? "search" : "files"} />
           <h2>

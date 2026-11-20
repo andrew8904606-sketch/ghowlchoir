@@ -222,8 +222,9 @@ try {
   for (const width of [360, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(base + "/library");
-    const first = page.locator(".library-row").first(),
-      before = (await first.boundingBox()).y;
+    const first = page.locator(".library-row").first();
+    await first.waitFor();
+    const before = (await first.boundingBox()).y;
     const boxes = page.getByRole("checkbox");
     await boxes.first().check();
     assert(
@@ -231,8 +232,11 @@ try {
       "batch actions must not push the list down",
     );
     for (let i = 1; i < 6; i++) await boxes.nth(i).check();
-    assert(await boxes.nth(6).isDisabled());
     await page.getByText("已选 6 项", { exact: true }).waitFor();
+    assert(await page.getByRole("button", { name: "下载所选 ↓" }).isVisible());
+    await boxes.nth(6).check();
+    await page.getByText("已选 7 项", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "下载所选 ↓" }).count(), 0);
     await page.screenshot({
       path: path.join(output, `batch-${width}.png`),
       fullPage: true,
@@ -274,6 +278,7 @@ try {
   await page.getByLabel("搜索资料", { exact: true }).fill("交接");
   await page.getByRole("button", { name: "搜索", exact: true }).click();
   await page.waitForURL(/\/library\?q=/);
+  await page.getByText("搜索结果 · 2 份", { exact: true }).waitFor();
   assert.equal(await page.locator(".library-row").count(), 2);
   await page.getByLabel("搜索资料", { exact: true }).fill("没有这个资料");
   await page.getByRole("button", { name: "搜索", exact: true }).click();
@@ -281,6 +286,7 @@ try {
     .getByRole("heading", { name: "没有找到匹配资料", exact: true })
     .waitFor();
   await page.getByRole("button", { name: "查看全部资料", exact: true }).click();
+  await page.getByText("全部资料 · 7 份", { exact: true }).waitFor();
   assert.equal(await page.locator(".library-row").count(), 7);
   await store.delete("ready/design-1");
   await page.goto(base + "/handbook");
@@ -381,6 +387,45 @@ try {
   checks.push(
     "custom file picker, filename initialization, clear/reselect, authorization/transfer/saving/completed states and disabled busy controls",
   );
+  for (let i = 0; i < 16; i++) {
+    const id = `pagination-${i}`;
+    await store.put(`resources/${id}`, {
+      id, filename: `分页资料 ${i}.pdf`, category: "archive", department: "all",
+      bytes: 100, updated: "2026-01-01T00:00:00.000Z",
+      summary: "", automaticKeywords: [{ id: "topic", value: `分页关键词 ${i}` }],
+    });
+    await store.put(`ready/${id}`, {});
+  }
+  let releaseIndex;
+  const waitForIndex = new Promise(resolve => { releaseIndex = resolve; });
+  const cards = url => url.pathname === "/api/resources" && url.searchParams.get("view") === "cards";
+  await page.route(cards, async route => {
+    await waitForIndex;
+    await route.continue();
+  });
+  await page.goto(base + "/library");
+  await page.getByRole("heading", { name: "资料档案", exact: true }).waitFor();
+  assert(await page.getByRole("searchbox", { name: "搜索资料", exact: true }).isVisible());
+  assert.equal(await page.locator(".library-row").count(), 0);
+  releaseIndex();
+  await page.getByText("全部资料 · 22 份", { exact: true }).waitFor();
+  assert.equal(await page.locator(".library-row").count(), 20);
+  await page.getByRole("button", { name: "加载更多资料" }).click();
+  await page.waitForFunction(() => document.querySelectorAll(".library-row").length === 22);
+  await page.getByRole("searchbox", { name: "搜索资料", exact: true }).fill("分页关键词 15");
+  await page.getByRole("button", { name: "搜索", exact: true }).click();
+  await page.getByText("搜索结果 · 1 份", { exact: true }).waitFor();
+  let releaseDetail;
+  const waitForDetail = new Promise(resolve => { releaseDetail = resolve; });
+  await page.route("**/api/resources/pagination-15", async route => {
+    await waitForDetail;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "查看详情 分页资料 15.pdf", exact: true }).click();
+  await page.getByText("正在加载详情…", { exact: true }).waitFor();
+  releaseDetail();
+  await page.getByRole("button", { name: "修改关键词 分页关键词 15", exact: true }).waitFor();
+  checks.push("the library shell renders before its request, lists paginate, search reaches beyond the first page, and detail loads on expansion");
   assert.deepEqual(errors, []);
   await writeFile(
     path.join(root, ".qa/workspace-ui-results.json"),
