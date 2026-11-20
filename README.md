@@ -39,7 +39,7 @@ npm run test:browser
 - [接入与运行说明](docs/OPERATIONS.md)：真实账号、数据库、坚果云与上线门槛。
 - [重构规范书](WEBSITE_RECONSTRUCTION_SPEC.md)、[视觉设计规范](DESIGN_SYSTEM.md)。
 
-根目录原index.html/styles.css/app.js保留作旧版对照，已不是新站运行入口。请勿继续用python静态服务器暴露整个仓库。
+原招新单页已移入本地归档 `.local/cleanup-archive/legacy-recruitment/`，公开官网源码位于 `apps/public-site/`。2027 音乐会的官网源码位于 `apps/public-site/public/concert-2027/`，统一构建会把所需资源复制到工作区。请勿用 Python 静态服务器暴露整个仓库。
 
 用户内部Word原件未复制到仓库；公开文案只采用选定事实并改写。所有坚果云操作必须有有效团干身份。网站视频仅使用B站官方站外播放器。
 
