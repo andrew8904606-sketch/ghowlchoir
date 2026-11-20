@@ -1,4 +1,5 @@
 .qa/
+.DS_Store
 .tmp-*/
 deploy-ghowlchoir/
 *.zip
@@ -25,3 +26,9 @@ apps/workspace/public/assets/images/
 apps/workspace/public/assets/fonts/
 apps/workspace/public/.well-known/
 apps/workspace/public/5g1xiyvo6t.txt
+/apps/workspace/public/concert-2027/
+
+# Local design references and separate prototypes
+/concert-2027-mockups*/
+/concert-2027-site/
+/demos/tencent-docs/
