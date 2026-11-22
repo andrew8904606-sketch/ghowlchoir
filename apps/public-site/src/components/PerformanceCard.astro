@@ -6,5 +6,5 @@ const {item}=Astro.props;
 ---
 <a class="performance-card" href={`/performances/${item.slug}/`}>
   <div class="card-art"><PerformanceCover item={item}/>{item.tracks && <span class="art-label">{item.tracks.length} 段影像</span>}</div>
-  <div class="card-info"><h3>{item.title}<span class="card-arrow" aria-hidden="true">↗</span></h3><p>{dateLabel(item.date)} · {item.kind}</p></div>
+  <div class="card-info"><h3>{item.title}</h3><p>{dateLabel(item.date)} · {item.kind}</p></div>
 </a>

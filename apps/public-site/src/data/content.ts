@@ -27,6 +27,7 @@ export type Performance = {
   tracks?: Track[];
   relatedTracks?: Track[];
   mediaNote?: string;
+  programme?: {section: string; songs: string[]}[];
   textCover?: boolean;
 };
 export const performances: Performance[] = [
@@ -64,6 +65,9 @@ export const performances: Performance[] = [
   },
   {
     slug: "cloud-letter-2025",
+    tracks: archiveVideos["cloud-letter-2025"],
+    mediaNote: "原投稿按春、夏、秋、冬分为4段，曲目单据投稿简介整理。单曲时间点尚未提供，可选择篇章播放；尾声曲目列于节目单中。",
+    programme: [{"section": "春日来信", "songs": ["茉莉", "天空", "轻涟", "如果可以", "这世界那么多人"]}, {"section": "夏日来信", "songs": ["Viva La Vida", "The Water Dance of Lluvia", "午后", "Over the Rainbow"]}, {"section": "秋日来信", "songs": ["新秋之歌", "奉献", "山中月", "阿妹", "花开忘忧"]}, {"section": "冬日来信", "songs": ["葡萄成熟时", "贝加尔湖畔", "雪花", "蒲公英"]}, {"section": "尾声 · 还有些话，想要告诉你", "songs": ["Amazing Grace", "想要的一定实现", "山高水长"]}],
     title: "云中来信",
     date: "2024-12-21",
     kind: "新年音乐会",
@@ -243,6 +247,7 @@ const performanceSchema = z.object({
   tracks: z.array(trackSchema).min(1).optional(),
   relatedTracks: z.array(trackSchema).min(1).optional(),
   mediaNote: z.string().optional(),
+  programme: z.array(z.object({section: z.string().min(1), songs: z.array(z.string().min(1)).min(1)})).optional(),
   textCover: z.boolean().optional(),
 });
 performances.forEach((item) => performanceSchema.parse(item));

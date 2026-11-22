@@ -792,5 +792,39 @@
       "section": "第12段 · 合唱作品集锦",
       "duration": 131
     }
+  ],
+  "cloud-letter-2025": [
+    {
+      "title": "春日来信",
+      "bvid": "BV131keYbEMm",
+      "page": 1,
+      "cid": 27469352189,
+      "section": "第1部分",
+      "duration": 1821
+    },
+    {
+      "title": "夏日来信",
+      "bvid": "BV131keYbEMm",
+      "page": 2,
+      "cid": 27469876062,
+      "section": "第2部分",
+      "duration": 1020
+    },
+    {
+      "title": "秋日来信",
+      "bvid": "BV131keYbEMm",
+      "page": 3,
+      "cid": 27469939012,
+      "section": "第3部分",
+      "duration": 1524
+    },
+    {
+      "title": "冬日来信",
+      "bvid": "BV131keYbEMm",
+      "page": 4,
+      "cid": 27469941366,
+      "section": "第4部分",
+      "duration": 2257
+    }
   ]
 }

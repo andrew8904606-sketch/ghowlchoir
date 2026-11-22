@@ -240,8 +240,6 @@ p + p { margin-top: 18px; }
 .card-info { padding: 15px 16px 18px; }
 .card-info h3 { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--blue-deep); font-size: 22px; font-weight: 600; }
 .card-info p { font-size: 13px; color: var(--ink-soft); margin-top: 8px; }
-.card-arrow { font-size: 19px; font-weight: 400; flex-shrink: 0; }
-.performance-card:hover .card-arrow { color: #092e66; }
 .rail-controls { display: flex; align-items: center; justify-content: space-between; gap: 16px; color: var(--ink-soft); font-size: 13px; margin-top: 10px; }
 .rail-controls > div { display: flex; gap: 10px; }
 .rail-controls button { width: 44px; height: 44px; border: 1px solid #b5c2d0; border-radius: 50%; color: var(--blue-deep); background: transparent; font-size: 22px; }
@@ -539,3 +537,8 @@ details[open] summary span { transform: rotate(45deg); }
  .footer-bottom { flex-direction: column; gap: 8px; font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } .scrap-photo, .hand-note, .word-tile { transform: none !important; } }
+
+.concert-programme { margin-top: 48px; padding-top: 28px; border-top: 1px solid var(--hairline); }
+.programme-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px 32px; margin-top: 24px; }
+.programme-grid h3 { color: var(--blue-deep); }
+.programme-grid ul { padding-left: 1.25em; }

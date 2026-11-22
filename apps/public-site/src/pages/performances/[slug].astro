@@ -8,7 +8,8 @@ export function getStaticPaths(){return performances.map(item=>({params:{slug:it
 const {item}=Astro.props;
 ---
 <Site title={`${item.title} · ${item.kind}`} description={item.summary}>
-<section class="section concert-detail"><div class="container"><a class="breadcrumb" href="/performances/">← 全部演出</a><header class="concert-heading"><p class="eyebrow">{dateLabel(item.date)} · {item.kind}</p><h1 class="hand-title">{item.title}</h1><p>{item.summary}</p></header>
-{item.tracks?.length ? <ConcertPlayer item={item}/> : <div class="archive-reading"><PerformanceCover item={item}/><div class="actions"><a class="text-link" href={site.bili} target="_blank" rel="noopener noreferrer">前往影像账号 ↗</a></div></div>}
-<section class="concert-archive"><div class="section-heading"><h2 class="hand-title">更多相遇，继续听。</h2><a class="text-link" href="/performances/">全部演出 →</a></div><PerformanceRail items={performances.filter(p=>p.slug!==item.slug)}/></section>
+<section class="section concert-detail"><div class="container"><a class="breadcrumb" href="/performances/">全部演出</a><header class="concert-heading"><p class="eyebrow">{dateLabel(item.date)} · {item.kind}</p><h1 class="hand-title">{item.title}</h1><p>{item.summary}</p></header>
+{item.tracks?.length ? <ConcertPlayer item={item}/> : <div class="archive-reading"><PerformanceCover item={item}/><div class="actions"><a class="text-link" href={site.bili} target="_blank" rel="noopener noreferrer">前往影像账号</a></div></div>}
+{item.programme && <section class="concert-programme" aria-label="音乐会曲目单"><h2 class="hand-title">云中来信 · 曲目单</h2><p>按原投稿简介的节目顺序整理。播放器可选择四季篇章，尚不支持按单首曲目定位。</p><div class="programme-grid">{item.programme.map(group=><div><h3>{group.section}</h3><ul>{group.songs.map(song=><li>{song}</li>)}</ul></div>)}</div></section>}
+<section class="concert-archive"><div class="section-heading"><h2 class="hand-title">更多相遇，继续听。</h2><a class="text-link" href="/performances/">全部演出</a></div><PerformanceRail items={performances.filter(p=>p.slug!==item.slug)}/></section>
 </div></section></Site>

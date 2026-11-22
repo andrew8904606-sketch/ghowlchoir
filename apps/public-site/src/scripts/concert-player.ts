@@ -39,7 +39,7 @@ if (root) {
       );
     expand.hidden = !mobile.matches || tracks.length <= 3;
     expand.setAttribute("aria-expanded", String(expanded));
-    expand.textContent = expanded ? "收起曲目 ↑" : "展开全部曲目 ↓";
+    expand.textContent = expanded ? "收起曲目" : "展开全部曲目";
   }
   function stop() {
     request++;
