@@ -68,11 +68,9 @@ p + p { margin-top: 18px; }
 /* Real photographs, with restrained paper edges and tape. */
 .scrap-photo { position: relative; background: #fffdf8; padding: 8px 8px 0; box-shadow: 0 8px 20px #27395814; transform: rotate(var(--tilt, -2deg)); transition: transform 200ms ease; }
 .scrap-photo::before { content: ""; position: absolute; top: -9px; left: 7%; width: 65px; height: 22px; transform: rotate(-16deg); background: #d7eb79d9; pointer-events: none; z-index: 3; clip-path: polygon(2% 8%,100% 0,98% 90%,0 100%); }
-.photo-trigger { display: block; position: relative; }
-.scrap-photo .photo-trigger img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+.photo-image { display: block; position: relative; }
+.scrap-photo .photo-image img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
 .scrap-photo figcaption { padding: 9px 8px 11px; text-align: center; color: var(--blue-deep); font-family: var(--hand); font-size: 20px; line-height: 1.4; }
-.photo-zoom { position: absolute; bottom: 8px; right: 8px; display: grid; place-items: center; width: 30px; height: 30px; background: #fffdf8ec; color: var(--blue-deep); border-radius: 50%; font: 19px/1 var(--font-sans); }
-@media (hover: hover) and (pointer: fine) { .scrap-photo:has(.photo-trigger:hover) { transform: translateY(-3px) rotate(0deg); } }
 .home-hero { padding: 40px 0 54px; overflow: clip; }
 .home-hero-grid { display: grid; grid-template-columns: .78fr 1.22fr; gap: 18px 28px; align-items: center; }
 .home-heading { align-self: end; }
@@ -262,17 +260,6 @@ p + p { margin-top: 18px; }
 .archive-reading .concert-cover { max-height: 420px; }
 
 /* Shared photo viewer; the browser dialog provides focus containment and Escape. */
-.photo-open { overflow: hidden; }
-.photo-viewer { width: min(1180px, calc(100% - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 18px 20px; border: 0; border-radius: 12px; background: #15283c; color: #fff; }
-.photo-viewer::backdrop { background: #091a2bdc; }
-.viewer-top { display: flex; align-items: center; justify-content: space-between; gap: 20px; font-size: 13px; }
-.viewer-close, .viewer-prev, .viewer-next { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid #ffffff70; border-radius: 50%; background: transparent; color: #fff; font-size: 24px; flex-shrink: 0; }
-.photo-viewer :focus-visible { outline-color: #fff; }
-.viewer-image-area { position: relative; height: min(66dvh, 720px); min-height: 180px; margin: 12px 0; touch-action: pan-y pinch-zoom; }
-.viewer-image-area img { width: 100%; height: 100%; object-fit: contain; }
-.viewer-loading, .viewer-failure { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; font-size: 16px; text-align: center; }
-.viewer-bottom { display: flex; gap: 20px; align-items: center; justify-content: space-between; }
-.viewer-bottom p { text-align: center; font-size: 15px; }
 
 /* Existing history, recruitment and contact routes keep their verified content. */
 .page-hero { padding: 46px 0 60px; overflow: hidden; }
@@ -420,7 +407,6 @@ details[open] summary span { transform: rotate(45deg); }
  .moment-two { margin-top: 18px; }
  .everyday-grid .scrap-photo figcaption { font-size: 15px; padding: 9px 0; }
  .scrap-photo::before { width: 48px; height: 17px; top: -7px; }
- .photo-zoom { width: 25px; height: 25px; right: 5px; bottom: 5px; font-size: 16px; }
  .intro-grid { grid-template-columns: 1fr; gap: 24px; }
  .intro-grid h2 { font-size: 36px; }
  .values { gap: 30px; }
@@ -439,7 +425,7 @@ details[open] summary span { transform: rotate(45deg); }
  .about-collage { min-height: 0; padding: 0 6px; }
  .about-small { display: none; }
  .about-main { --tilt: -2deg; }
- .about-main .photo-trigger img { aspect-ratio: 16 / 9; object-position: 50% 40%; }
+ .about-main .photo-image img { aspect-ratio: 16 / 9; object-position: 50% 40%; }
  .about-main figcaption { font-size: 17px; }
  .voices-section { padding-top: 36px; }
  .voice-heading h2 { font-size: 30px; }
@@ -522,11 +508,6 @@ details[open] summary span { transform: rotate(45deg); }
  .concert-heading h1 { font-size: 41px; }
  .concert-heading { margin: 12px 0 24px; }
  .concert-heading > p:last-child { font-size: 15px; }
- .photo-viewer { width: calc(100% - 20px); max-height: calc(100dvh - 20px); padding: 12px; border-radius: 9px; }
- .viewer-image-area { height: 55dvh; }
- .viewer-bottom { gap: 12px; align-items: start; }
- .viewer-bottom p { font-size: 13px; padding-top: 6px; }
- .viewer-failure, .viewer-loading { font-size: 14px; }
  .page-hero { padding: 34px 0 46px; }
  .page-hero h1 { font-size: 39px; }
  .page-hero p:not(.eyebrow) { font-size: 16px; }
