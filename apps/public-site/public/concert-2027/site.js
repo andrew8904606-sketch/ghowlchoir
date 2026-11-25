@@ -81,10 +81,10 @@ function render() {
     illustration(mode, 'hero', layout.width, hero),
   );
   const qr = create('img', 'consultation-qr');
-  qr.src = './assets/consultation-qr.png';
+  qr.src = './assets/consultation-qr.jpg';
   qr.alt = '音有爱新年音乐会观众咨询群微信二维码';
-  qr.width = 886;
-  qr.height = 886;
+  qr.width = 826;
+  qr.height = 826;
   const consultation = create('figure', 'consultation');
   const caption = create('figcaption');
   caption.append(
