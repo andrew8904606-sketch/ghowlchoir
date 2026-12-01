@@ -43,7 +43,9 @@ export async function POST(request: Request) {
           send({ type: "progress", phase: "读取资料索引" });
           const resources = await resourcesFor(actor);
           const result = await searchAgent({
-            resources, query, previous, provider, signal, allowWeb: input.allowWeb === true && actor.mode === "live",
+            resources, query, previous, provider, signal,
+            allowBridge: process.env.SEARCH_AGENT_BRIDGE === "1",
+            allowWeb: input.allowWeb === true && actor.mode === "live",
             verifyResource: (id: string) => getResource(actor, id, "card"),
             onProgress: (event: { phase: string }) => send({ type: "progress", ...event }),
           });

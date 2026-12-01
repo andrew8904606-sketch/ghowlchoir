@@ -16,6 +16,7 @@ const gold=[
 if(resources.length!==30||cases.length!==gold.length) throw new Error("评测题与标注数量不一致");
 const pick=process.argv[2];
 if(pick && !/^(?:[1-9]|1\d|2[0-2])$/.test(pick)) throw new Error("请指定 1–22 的题号");
+const allowBridge = process.env.SEARCH_AGENT_BRIDGE === "1";
 const model=searchAgentProvider();
 if(!model) throw new Error("请提供 DASHSCOPE_API_KEY 或 SEARCH_AGENT_DEEPSEEK_KEY");
 const byId=new Map(resources.map(row=>[row.id,row]));
@@ -44,12 +45,12 @@ for(const [i,[name,query]] of cases.entries()) {
     if(i===21) return [{url:"https://example.org/belle",title:"Belle",snippet:"Opening song from Beauty and the Beast, featuring Belle walking through a village as residents sing."}];
     return [];
   }};
-  const result=await searchAgent({resources,query,allowWeb:[7,12,21].includes(i),provider,verifyResource:id=>byId.get(id)});
+  const result=await searchAgent({resources,query,allowBridge,allowWeb:[7,12,21].includes(i),provider,verifyResource:id=>byId.get(id)});
   const matched=result.items.filter(x=>!x.tentative).map(x=>x.id);
   const exact=expected.every(x=>matched.includes(x))&&matched.every(x=>expected.includes(x));
   // These branches require qualitative review, not a fabricated pass/fail.
   const needsReview=[11,12,17].includes(i)||["needs_input","failed"].includes(result.status);
-  console.log(JSON.stringify({case:i+1,name,status:result.status,code:result.code,expected,
+  console.log(JSON.stringify({case:i+1,name,allowBridge,status:result.status,code:result.code,expected,
     staticIds:searchResources(resources,query).map(r=>r.resource.id),matched,
     tentative:result.items.filter(x=>x.tentative).map(x=>x.id),missing:result.missing,question:result.question,
     exact:needsReview?null:exact,webCalls,modelCalls,modelErrors,trace,ms:Date.now()-start}));

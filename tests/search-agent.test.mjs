@@ -153,3 +153,31 @@ test("an explicit MIDI-only requirement cannot return MP3 as confirmed",async()=
   assert.deepEqual(result.items,[]);
   assert.equal(result.status,"partial");
 });
+
+test("bridging uses a sourced clue to recover the requested fault record",async()=>{
+  const branch={sourceId:"F19",quote:"巡演首站设在东校区小剧场",clue:"首站",anchor:"键盘"};
+  const {result}=await run("找晨光那次键盘出问题的故障记录，校区可能记混了",[
+    search("晨光巡演","交接"),
+    {kind:"bridge",branches:[branch,{...branch,clue:"东校区"}]},
+    ctx=>{
+      const branches=ctx.observations.filter(o=>o.action?.bridge);
+      assert.equal(branches.length,2);
+      assert.ok(branches[0].files.some(f=>f.id==="F14"));
+      assert.equal(ctx.bridgeAvailable,false);
+      return {kind:"bridge",branches:[branch]};
+    },
+    ctx=>{assert.equal(ctx.observations.filter(o=>o.action?.bridge).length,2);return compose;}
+  ],draft("F14","舞台返听的第三路"));
+  assert.equal(result.items[0]?.id,"F14");
+});
+
+test("bridge rejects invented quotes and accepts a quoted public clue for internal lookup",async()=>{
+  const branch={sourceId:"web-1-0",quote:"公开别名 Scarborough",clue:"Scarborough",anchor:"Fair"};
+  const {result}=await run("帮我找记得是几种香草的那首曲子",[
+    {kind:"web",query:"folk song herbs"},
+    {kind:"bridge",branches:[{...branch,quote:"编造的 Scarborough"}]},
+    ctx=>{assert.equal(ctx.bridgeAvailable,true);return {kind:"bridge",branches:[branch]};},
+    ctx=>{assert.equal(ctx.observations.at(-1).action.bridge.sourceId,branch.sourceId);return compose;}
+  ],{items:[],missing:[]},{allowWeb:true,web:async()=>[{url:"https://example.org/music",title:branch.quote,snippet:""}]});
+  assert.notEqual(result.status,"failed");
+});

@@ -30,6 +30,7 @@ function action(value) {
     if(terms.length) return {kind:"search",terms,fuzzy:value.fuzzy===true,all:value.all===true,
       format:/^[a-z0-9]{1,10}$/.test(value.format??"")?value.format:undefined};
   }
+  if(value?.kind==="bridge") return {kind:"bridge",branches:list(value.branches,2)};
   if(value?.kind==="inspect") {
     const ids=unique(list(value.ids,6).map(id=>clean(id,100)).filter(Boolean));
     if(ids.length) return {kind:"inspect",ids};
@@ -44,6 +45,26 @@ function action(value) {
   }
   if(value?.kind==="compose") return {kind:"compose"};
   return null;
+}
+// Each branch searches the index for a clue quoted from an observed source.
+function bridgeSearches(branches, observations) {
+  const sources = new Map();
+  for (const observation of observations) {
+    for (const row of observation.files ?? []) sources.set(row.id, fields(row));
+    for (const source of observation.sources ?? []) sources.set(source.id, [source.title, source.snippet]);
+  }
+  const searches = [];
+  for (const branch of branches) {
+    const quote = clean(branch?.quote, 200);
+    const clue = clean(branch?.clue, 100);
+    const anchor = clean(branch?.anchor, 100);
+    if (!clue || !anchor || clue === anchor || !quote.includes(clue)) continue;
+    if (!sources.get(branch.sourceId)?.some(field => field.includes(quote))) continue;
+    const terms = [clue, anchor].sort();
+    if (searches.some(search => JSON.stringify(search.terms) === JSON.stringify(terms))) continue;
+    searches.push({kind:"search", terms, all:true, bridge:{sourceId:branch.sourceId, quote, clue}});
+  }
+  return searches;
 }
 function externalQueryAllowed(query, rows, turns) {
   // An explicit opt-in is still required. This guard catches obvious internal data;
@@ -60,7 +81,7 @@ function externalQueryAllowed(query, rows, turns) {
 }
 const phase={decide:"分析线索",internal:"查找资料索引",external:"查找公开线索",compose:"整理候选",verify:"核验文件和引用",clarify:"等待补充"};
 
-export async function searchAgent({resources, query, previous=null, allowWeb=false, provider, verifyResource,
+export async function searchAgent({resources, query, previous=null, allowWeb=false, allowBridge=true, provider, verifyResource,
   onProgress=(_event)=>{}, signal=AbortSignal.timeout(55000)}) {
   const rows=resources.map(projectResource);
   const byId=new Map(rows.map(row=>[row.id,row]));
@@ -80,7 +101,7 @@ export async function searchAgent({resources, query, previous=null, allowWeb=fal
       if(size>remaining) break;
       observations.unshift(o); remaining-=size;
     }
-    return {turns:run.turns,intent:run.intent,observations,omittedObservations:run.observations.length-observations.length,
+    return {bridgeAvailable:allowBridge && observations.some(o=>o.files?.length || o.sources?.length) && !run.observations.some(o=>o.action?.bridge),turns:run.turns,intent:run.intent,observations,omittedObservations:run.observations.length-observations.length,
       webAvailable:allowWeb && Boolean(provider.web) && run.webCalls<3, remainingDecisions:Math.max(0,10-run.rounds),
       nextStep:run.feedback || (run.observations.at(-1)?.sources
         ? "把外部候选名称转为内部查询，不要请用户确认你能自己验证的候选。"
@@ -116,6 +137,12 @@ export async function searchAgent({resources, query, previous=null, allowWeb=fal
       catch {return fail(run,signal.aborted?"SEARCH_AGENT_TIMEOUT":"SEARCH_AGENT_MODEL_FAILED");}
       run={...run,rounds:run.rounds+1,intent:interpret(raw?.intent,run)};
       if(!a) return fail(run,"SEARCH_AGENT_MODEL_FAILED");
+      if(a.kind==="bridge") {
+        const branches = !allowBridge || run.observations.some(o=>o.action?.bridge)
+          ? [] : bridgeSearches(a.branches,run.observations);
+        if (!branches.length) return update(run,{next:"decide",feedback:"此次桥接不可用，请用现有证据选择其他行动。"});
+        return update(run,{next:"internal",action:{kind:"bridge",branches},feedback:null});
+      }
       if(a.kind==="clarify" && run.rounds<10) {
         const searches=run.observations.filter(o=>o.action?.kind==="search").length;
         const afterWeb=run.observations.at(-1)?.sources?.length;
@@ -135,6 +162,14 @@ export async function searchAgent({resources, query, previous=null, allowWeb=fal
     .addNode("internal",({run})=>{
       report("internal");
       const a=run.action;
+      if (a.kind==="bridge") {
+        for (const branch of a.branches) {
+          const found = retrieve(rows,branch.terms,branch);
+          run = observe(run,{action:branch,status:found.total?"ok":"empty",total:found.total,
+            truncated:found.total>found.rows.length,files:found.rows}).run;
+        }
+        return update(run,{next:"decide"});
+      }
       const found=a.kind==="search"?retrieve(rows,a.terms,a):{
         rows:a.ids.map(id=>byId.get(id)).filter(Boolean),total:a.ids.filter(id=>byId.has(id)).length};
       return observe({...run,next:"decide"},{action:a,status:found.total?"ok":"empty",total:found.total,
