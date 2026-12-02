@@ -16,7 +16,7 @@
 
 ```dotenv
 DASHSCOPE_API_KEY=你的百炼APIKey
-CHOIR_DOCUMENT_MODEL=qwen3.5-flash
+CHOIR_DOCUMENT_MODEL=qwen3.8-flash
 ```
 
 不要使用NEXT_PUBLIC_，不要把Key写入代码或浏览器。已有Blob、COS和账号密钥继续使用。没有配置Key时仍能上传，页面会明确提示自动整理尚未配置，配置并部署后可在资料详情重试。

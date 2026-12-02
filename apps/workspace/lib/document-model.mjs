@@ -10,7 +10,12 @@ function rateWait(ms,signal) {
   });
 }
 export function documentModelSettings(env = process.env) {
-  return { key: env.DASHSCOPE_API_KEY, model: env.CHOIR_DOCUMENT_MODEL || "qwen3.5-flash" };
+  const model = env.CHOIR_DOCUMENT_MODEL;
+  // Migrate existing deployment overrides for the two retiring Flash IDs.
+  if (!model || model === "qwen3.5-flash" || model === "qwen3.5-flash-2026-02-23") {
+    return { key: env.DASHSCOPE_API_KEY, model: "qwen3.8-flash" };
+  }
+  return { key: env.DASHSCOPE_API_KEY, model };
 }
 export function createDocumentModel({ env = process.env, fetchImpl = fetch, wait=rateWait } = {}) {
   const { key, model } = documentModelSettings(env);

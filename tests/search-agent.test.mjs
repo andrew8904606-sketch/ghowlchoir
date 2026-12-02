@@ -129,6 +129,16 @@ test("search reuses the summary model and keeps web credentials separate",async(
   assert.equal(searchAgentProvider({}),null);
 });
 
+test("Bailian search uses the replacement model for the default and retiring overrides",async()=>{
+  for(const overrides of [{}, {CHOIR_DOCUMENT_MODEL:"qwen3.5-flash"}, {SEARCH_AGENT_MODEL:"qwen3.5-flash-2026-02-23"}]) {
+    const provider=searchAgentProvider({DASHSCOPE_API_KEY:"summary-key",TAVILY_API_KEY:"web-key",...overrides},async (_url,options)=>{
+      assert.equal(JSON.parse(options.body).model,"qwen3.8-flash");
+      return Response.json({choices:[{message:{content:'{"kind":"compose"}'}}]});
+    });
+    assert.deepEqual(await provider.model("decide",{turns:["找排练资料"]},AbortSignal.timeout(1000)),compose);
+  }
+});
+
 test("direct queries return verified static hits without a model decision",async()=>{
   for(const [query,expected] of [["重复核销",["F15"]],["曲谱目录",["F17","F18"]]]) {
     const result=await searchAgent({resources,query,provider:{model:()=>assert.fail("literal hits must not be expanded")},
