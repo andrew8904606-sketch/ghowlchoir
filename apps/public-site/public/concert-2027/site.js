@@ -67,6 +67,28 @@ function score() {
   return section;
 }
 
+function faq() {
+  const section = create('section', 'concert-faq');
+  section.id = 'faq';
+  section.setAttribute('aria-labelledby', 'faq-title');
+  const heading = create('h2', 'faq-title', '观演问答');
+  heading.id = 'faq-title';
+  const entries = create('dl', 'faq-entries');
+  const questions = [
+    ['校外观众也可以来吗？', '可以。校外观众需提前预约进校，在微信搜索「中大逸码通行」小程序即可预约。'],
+    ['需要门票吗？怎么领票？', '入场无需购票，也无需门票。入场时会赠送纪念门票。'],
+    ['几点开始入场？', '19:00 开始入场，19:30 正式演出。'],
+    ['晚到还能入场吗？', '可以。请在曲目之间的过场时入场，现场会有志愿者引导。'],
+  ];
+  for (const [question, answer] of questions) {
+    const entry = create('div', 'faq-entry');
+    entry.append(create('dt', '', question), create('dd', '', answer));
+    entries.append(entry);
+  }
+  section.append(heading, entries);
+  return section;
+}
+
 function render() {
   const mode = compact.matches ? 'mobile' : 'desktop';
   const layout = design[mode];
@@ -105,7 +127,7 @@ function render() {
   for (const {title, bvid, box} of links) {
     closing.append(hotspot(`https://www.bilibili.com/video/${bvid}/`, `在 B 站观看《${title}》`, box));
   }
-  frame.append(cover, score(), closing);
+  frame.append(cover, score(), faq(), closing);
   root.replaceChildren(frame);
 }
 
