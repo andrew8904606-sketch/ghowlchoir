@@ -21,29 +21,35 @@ function destination(relative) {
   if (!dest.startsWith(publicDir + path.sep)) throw new Error("Invalid public asset path");
   return dest;
 }
-// Remove only assets recorded by this build script, never unrelated workspace files.
-for (const asset of previous?.assets || []) {
-  try { await unlink(destination(asset.slice(1))); } catch (e) { if (e.code !== "ENOENT") throw e; }
-}
-const pages = {}, assets = [];
+const pages = {}, assets = new Map();
 async function walk(dir, prefix = "") {
   for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (entry.isFile() && entry.name === ".DS_Store") continue;
     const rel = prefix + entry.name, source = path.join(dir, entry.name);
+    // Validate all output, including HTML and directories, before publishing it.
+    if (entry.name.startsWith(".") && entry.name !== ".well-known" ||
+        /\.(env|pem|key)$/i.test(entry.name) ||
+        (!entry.isDirectory() && !entry.isFile()))
+      throw new Error("Unexpected private asset in public output");
     if (entry.isDirectory()) { await walk(source, rel + "/"); continue; }
     if (rel.endsWith(".html")) {
       const url = rel === "index.html" ? "/" : rel.endsWith("/index.html") ? "/" + rel.slice(0, -"index.html".length) : "/" + rel;
       pages[url] = await readFile(source, "utf8");
     } else {
-      // Build output is public by design; reject accidental private/build inputs.
-      if (rel.split("/").some(p => p.startsWith(".") && p !== ".well-known") || /\.(env|pem|key)$/i.test(rel))
-        throw new Error("Unexpected private asset in public output");
-      const dest = destination(rel);
-      await mkdir(path.dirname(dest), { recursive: true });
-      await copyFile(source, dest);
-      assets.push("/" + rel);
+      assets.set("/" + rel, source);
     }
   }
 }
 await walk(dist);
-await writeFile(manifest, JSON.stringify({ pages, assets }));
+// Remove only stale assets recorded by this build script.
+for (const asset of previous?.assets || []) {
+  if (assets.has(asset)) continue;
+  try { await unlink(destination(asset.slice(1))); } catch (e) { if (e.code !== "ENOENT") throw e; }
+}
+for (const [asset, source] of assets) {
+  const dest = destination(asset.slice(1));
+  await mkdir(path.dirname(dest), { recursive: true });
+  await copyFile(source, dest);
+}
+await writeFile(manifest, JSON.stringify({ pages, assets: [...assets.keys()] }));
 console.log(`Unified site prepared: ${Object.keys(pages).length} public pages; no private files copied.`);

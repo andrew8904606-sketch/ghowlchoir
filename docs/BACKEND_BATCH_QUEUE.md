@@ -56,7 +56,7 @@ ZIP继续在浏览器中按需展开并逐份上传即可，但“整个包交�
 
 当前待验收：本项目的 Makers Next.js 运行环境是否支持响应后执行。Agent 单请求时限不能证明这一点；Next.js 的 `after()` 在 Serverless 适配器上依赖平台延长运行生命周期。先用隔离探针验证，不切换生产队列。
 
-1. 预览部署设置 `CHOIR_QUEUE_DISPATCH_PROBE=1`，使用真实团干身份登录。测试只写入 `queue-dispatch-probes/<id>`。
+1. 预览部署设置 `CHOIR_QUEUE_DISPATCH_PROBE=1`，使用真实团干管理员身份登录。测试只写入 `queue-dispatch-probes/<id>`。
 2. 在同源页面控制台发起 `await fetch('/api/admin/queue-dispatch-probe',{method:'POST'}).then(async r=>({status:r.status,...await r.json()}))`，记下 202 返回的 ID 并立即关闭页面。
 3. 至少 20 秒后重新打开，在同源页面查询 `await fetch('/api/admin/queue-dispatch-probe?id=<id>',{cache:'no-store'}).then(r=>r.json())`。查询本身不会推进任务。若返回 `completed`，且完成时间比登记时间晚至少 15 秒，说明延迟写入跨过了原响应及浏览器关闭；读取终态时清理探针记录。未完成的探针超过十分钟后查询会清理。
 4. 探针通过后，再验证真实 Makers Agent 派发及跨执行恢复；探针不访问 COS、不调用模型、不代表队列已接入。验证后关闭开关。

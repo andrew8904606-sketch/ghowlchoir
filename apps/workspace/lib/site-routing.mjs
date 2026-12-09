@@ -15,6 +15,7 @@ export function publicPagePath(pathname) {
 }
 export function workspacePolicy(env = process.env) {
   const origin = cosOrigin(env), remote = origin ? ` ${origin}` : "";
-  return `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; worker-src 'self' blob:; connect-src 'self'${remote}; frame-src 'self'${remote}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`;
+  const evalPolicy = env.NODE_ENV === "development" ? " 'unsafe-eval'" : "";
+  return `default-src 'self'; script-src 'self' 'unsafe-inline'${evalPolicy}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; worker-src 'self' blob:; connect-src 'self'${remote}; frame-src 'self'${remote}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`;
 }
 export const publicCsp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-src https://player.bilibili.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";

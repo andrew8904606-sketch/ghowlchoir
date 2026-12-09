@@ -13,7 +13,7 @@ const ttl = 10 * 60_000;
 async function authorize(request: Request) {
   if (process.env.CHOIR_QUEUE_DISPATCH_PROBE !== "1") throw new AccessError("NOT_FOUND", 404);
   const actor = await requireOfficer(request.headers);
-  if (actor.mode !== "live") throw new AccessError("NOT_FOUND", 404);
+  if (actor.mode !== "live" || !actor.admin) throw new AccessError("NOT_FOUND", 404);
   return actor;
 }
 

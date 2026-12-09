@@ -52,12 +52,15 @@ try {
   assert.match(privateRoot.headers.get("location"), /\/login$/);
   const login = await request("workspace.ghowlchoir.top", "/login");
   assert.equal(login.status, 200);
+  assert.match(login.headers.get("cache-control"), /\bprivate, no-store\b/);
   assert.match(login.headers.get("x-robots-tag"), /noindex/);
   assert.match(login.headers.get("content-security-policy"), /frame-src 'self'/);
   assert.match(login.headers.get("content-security-policy"), /frame-ancestors 'none'/);
-  assert.match(await login.text(), /团干工作区/);
+  assert.match(await login.text(), /<h1>团内工作区<\/h1>/);
   for (const url of ["/api/resources", "/api/resources/demo-score/download"]) {
-    assert.equal((await request("workspace.ghowlchoir.top", url)).status, 401);
+    const response = await request("workspace.ghowlchoir.top", url);
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get("cache-control"), /\bprivate, no-store\b/);
     assert.equal((await request("www.ghowlchoir.top", url)).status, 404);
   }
   for (const url of ["/.env.local", "/.generated/public-site.json", "/lib/store.mjs", "/login", "/unknown-page"])

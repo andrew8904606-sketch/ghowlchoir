@@ -98,3 +98,27 @@ test("expired sessions and officer terms fail closed", async () => {
   });
   await assert.rejects(createIdentity(s).session(token));
 });
+test("unknown logins leave no durable attempts and account aliases share the same limit", async (t) => {
+  const { s, env } = await fixture();
+  const auth = createIdentity(s);
+  const password = "Test-password-928!!";
+  const { id } = await auth.provision({
+    email: "officer@example.test",
+    username: "testofficer",
+    password,
+    name: "Test Officer",
+    department: "operations",
+    validUntil: "2099-01-01",
+  });
+  const now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const denied = { code: "LOGIN_FAILED", status: 401 };
+  await assert.rejects(auth.login("unknown@example.test", password), denied);
+  assert.deepEqual(await s.list("login-attempts"), []);
+  const bucket = "login-attempts/" + id + "/" + Math.floor(now / 300000);
+  for (let i = 0; i < 9; i++) await s.put(bucket + "/attempt-" + i, { at: now });
+  await assert.rejects(auth.login("officer@example.test", "wrong"), denied);
+  const second = createIdentity(createStore(env));
+  await assert.rejects(second.login("TESTOFFICER", password), denied);
+  assert.equal((await s.list(bucket)).length, 10);
+});

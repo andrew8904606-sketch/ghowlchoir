@@ -13,5 +13,9 @@
     "test:csp":"node tests/csp-production.mjs",
     "check": "node scripts/run.mjs check"
   },
-  "devDependencies": {"@playwright/test": "1.58.2"}
+  "devDependencies": {"@playwright/test": "1.58.2"},
+  "overrides": {
+    "unzipper": "0.12.5",
+    "uuid": "11.1.1"
+  }
 }

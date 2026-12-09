@@ -9,6 +9,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const app = path.join(root, "apps/workspace");
 const built = JSON.parse(await readFile(path.join(app, ".next/required-server-files.json"), "utf8"));
 const expected = built.config.env.CHOIR_WORKSPACE_CSP;
+assert(!expected.includes("'unsafe-eval'"), "Production CSP must disallow dynamic JavaScript evaluation.");
 const connect = /(?:^|; )connect-src ([^;]+)/.exec(expected)?.[1];
 assert.match(connect || "", /^'self' https:\/\/[a-z0-9-]+\.cos\.[a-z0-9-]+\.myqcloud\.com$/,
   "Build with COS_BUCKET and COS_REGION before running the production CSP regression.");

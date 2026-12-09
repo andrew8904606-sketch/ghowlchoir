@@ -75,16 +75,23 @@ export function createIdentity(s) {
         throw new AccessError("LOGIN_FAILED", 401);
       const identifier = email.trim().toLowerCase();
       const hash = digest(identifier);
-      // Per-account append-only attempts survive cold starts. No read-modify-write counter.
+      const pointer = await s.get((identifier.includes("@") ? "emails/" : "usernames/") + hash);
+      if (!pointer) {
+        // Keep password work for unknown accounts without storing attacker-controlled identifiers.
+        await hashPassword(password);
+        throw new AccessError("LOGIN_FAILED", 401);
+      }
+      // Both login aliases share a durable counter. Recheck after recording to account for concurrent writes.
       const bucket =
-        "login-attempts/" + hash + "/" + Math.floor(Date.now() / 300000);
+        "login-attempts/" + pointer.id + "/" + Math.floor(Date.now() / 300000);
+      if ((await s.list(bucket)).length >= 10)
+        throw new AccessError("LOGIN_FAILED", 401);
       await s.put(bucket + "/" + randomUUID(), { at: Date.now() });
       if ((await s.list(bucket)).length > 10)
-        throw new AccessError("RATE_LIMIT", 429);
-      const pointer = await s.get((identifier.includes("@") ? "emails/" : "usernames/") + hash);
+        throw new AccessError("LOGIN_FAILED", 401);
       let a;
       try {
-        if (pointer) a = await officer(pointer.id);
+        a = await officer(pointer.id);
       } catch {}
       if (!a) {
         await hashPassword(password);
