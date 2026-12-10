@@ -118,9 +118,10 @@ function render() {
   if (nav) cover.append(hotspot('#programme', '查看节目单', nav));
 
   const closing = create('footer', 'closing');
+  
   closing.append(
     create('h2', 'sr-only', '演出信息'),
-    create('p', 'sr-only', '主办：共青团中山大学委员会、中山大学化学学院、中山大学计算机学院。承办：中山大学合唱团（东校区）、中山大学交响乐团（东校区）。指导：中山大学艺术学院。'),
+    create('p', 'sr-only', '主办：共青团中山大学委员会。协办：中山大学化学学院、中山大学计算机学院。承办：中山大学交响乐团（东校园），中山大学合唱团（东校园）。指导：中山大学艺术学院。'),
     create('h2', 'sr-only', '演出回顾'),
     illustration(mode, 'footer', layout.width, footer),
   );
