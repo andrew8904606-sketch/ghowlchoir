@@ -79,7 +79,8 @@ function scalar(value) {
 }
 
 export async function extractXlsx(data) {
-  const { default: ExcelJS } = await import("exceljs");
+  // The in-memory build avoids pulling unzipper's optional S3 client into the Agent bundle.
+  const { default: ExcelJS } = await import("exceljs/dist/exceljs.min.js");
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(Buffer.from(data), { ignoreNodes: ["drawing", "picture", "extLst"] });
   const warnings = [], parts = [];
